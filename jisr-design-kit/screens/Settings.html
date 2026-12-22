@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>جسر — الإعدادات</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=IBM+Plex+Mono&display=swap">
+<style>
+body{margin:0;background:#0F1115}
+button,textarea,select{font-family:inherit}
+button{cursor:pointer}
+@keyframes up{from{opacity:0;transform:translateY(8px)}}
+.up{animation:up .45s cubic-bezier(.2,.7,.2,1) backwards}
+.d1{animation-delay:.06s}.d2{animation-delay:.12s}.d3{animation-delay:.18s}.d4{animation-delay:.24s}
+.hov{transition:background-color .2s ease,transform .2s ease}.hov:hover{background-color:#1C2028}.hov:active{transform:scale(.97)}
+.knob{transition:transform .25s cubic-bezier(.2,.7,.2,1),background-color .25s ease}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div dir="rtl" style="min-height: 900px; display: flex; flex-wrap: wrap; background: #0F1115; color: #E8E6E1; font-family: 'IBM Plex Sans Arabic', system-ui, sans-serif; font-size: 15px; line-height: 1.7">
+
+  <aside style="flex: 1 1 288px; max-width: 288px; box-sizing: border-box; background: #14171D; padding: 24px 16px; display: flex; flex-direction: column; gap: 4px">
+    <a class="hov" href="Final.dc.html" style="text-decoration: none; color: #A1A7B3; border-radius: 10px; padding: 8px 12px; display: flex; align-items: center; gap: 8px; font-size: 14px; margin-bottom: 16px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>رجوع للمحادثات</a>
+    <div style="font-size: 12px; color: #A1A7B3; padding: 0 12px 8px">الإعدادات</div>
+    <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4">
+      <button class="hov" onClick="{{ t.pick }}" aria-pressed="{{ t.pressed }}" style="border: 0; border-radius: 10px; background: {{ t.bg }}; color: {{ t.fg }}; padding: 10px 12px; text-align: right; font-size: 14px">{{ t.label }}</button>
+    </sc-for>
+    <div style="margin-top: auto; background: #0F1115; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 6px">
+      <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7FD3C7" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>كل شيء على جهازك</div>
+      <div style="font-size: 12px; color: #A1A7B3; line-height: 1.7">المحادثات والمفاتيح محفوظة هنا. الاتصال الخارجي الوحيد هو للمزوّدات التي أضفتها:</div>
+      <div dir="ltr" style="text-align: right; font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #C9CDD4">api.anthropic.com<br>api.openai.com</div>
+    </div>
+  </aside>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 40px 48px">
+    <div style="max-width: 880px; margin: 0 auto">
+
+      <sc-if value="{{ isRoute }}" hint-placeholder-val="{{ true }}">
+        <div style="display: flex; flex-direction: column; gap: 24px">
+          <div class="up"><h1 style="margin: 0; font-size: 24px; font-weight: 600">الحسابات والتحويل</h1><div style="color: #A1A7B3; font-size: 14px">إذا توقف حساب، وين يروح شغلك؟</div></div>
+
+          <div class="up d1" style="background: #171A21; border-radius: 16px; overflow: hidden">
+            <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 12px 20px; font-size: 12px; color: #A1A7B3; border-bottom: 1px solid #232731"><span>إذا توقف</span><span>انقل الشغل إلى</span><span>وإذا توقف البديل أيضًا</span></div>
+            <sc-for list="{{ rules }}" as="r" hint-placeholder-count="3">
+              <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: center; padding: 12px 20px; border-bottom: 1px solid #1C2028">
+                <span style="display: flex; align-items: center; gap: 8px; font-size: 14px"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{ r.fromColor }}"></span>{{ r.from }}</span>
+                <label style="display: flex"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">البديل لـ {{ r.from }}</span>
+                  <select style="width: 100%; height: 36px; border: 1px solid #2E3440; border-radius: 10px; background: #0F1115; color: #E8E6E1; padding: 0 12px; font-size: 14px">
+                    <option>{{ r.to }}</option><option>{{ r.alt }}</option><option>لا شيء، انتظر</option>
+                  </select></label>
+                <label style="display: flex"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">ماذا يحدث بعدها</span>
+                  <select style="width: 100%; height: 36px; border: 1px solid #2E3440; border-radius: 10px; background: #0F1115; color: #E8E6E1; padding: 0 12px; font-size: 14px">
+                    <option>انتظر وكمّل تلقائيًا</option><option>أوقف وأخبرني</option>
+                  </select></label>
+              </div>
+            </sc-for>
+          </div>
+
+          <div class="up d2" style="background: #171A21; border-radius: 16px; padding: 8px 20px">
+            <sc-for list="{{ switches }}" as="s" hint-placeholder-count="3">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 12px 0; border-bottom: 1px solid #1C2028">
+                <span style="display: flex; flex-direction: column"><span style="font-size: 14px">{{ s.label }}</span><span style="font-size: 12px; color: #A1A7B3">{{ s.hint }}</span></span>
+                <button role="switch" aria-checked="{{ s.on }}" aria-label="{{ s.label }}" onClick="{{ s.toggle }}" style="flex: 0 0 44px; width: 44px; height: 26px; border: 0; border-radius: 999px; background: {{ s.track }}; padding: 3px; display: flex; transition: background-color .25s ease"><span class="knob" style="width: 20px; height: 20px; border-radius: 50%; background: #E8E6E1; transform: translateX({{ s.shift }})"></span></button>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isPrompt }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 24px">
+          <div class="up"><h1 style="margin: 0; font-size: 24px; font-weight: 600">التعليمات الخفية</h1><div style="color: #A1A7B3; font-size: 14px">تُرسل مع كل رسالة ولا تظهر في المحادثة. الأدق يغلب: المجموعة فوق العامة.</div></div>
+          <div class="up d1" style="background: #171A21; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
+            <label for="p-all" style="font-size: 14px; font-weight: 500">لكل المحادثات</label>
+            <textarea id="p-all" rows="3" style="border: 1px solid #2E3440; border-radius: 12px; background: #0F1115; color: #E8E6E1; padding: 12px 14px; font-size: 14px; line-height: 1.7; resize: vertical">رد بالعربية الواضحة، ومختصر. إذا ما كنت متأكد قل ذلك.</textarea>
+          </div>
+          <div class="up d2" style="background: #171A21; border-radius: 16px; overflow: hidden">
+            <div style="padding: 14px 20px; font-size: 14px; font-weight: 500; border-bottom: 1px solid #232731">لكل مجموعة</div>
+            <sc-for list="{{ groupPrompts }}" as="g" hint-placeholder-count="3">
+              <div style="display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 16px; padding: 14px 20px; border-bottom: 1px solid #1C2028; align-items: start">
+                <span style="font-size: 14px">{{ g.name }}</span>
+                <span style="font-size: 14px; color: #C9CDD4">{{ g.text }}</span>
+              </div>
+            </sc-for>
+          </div>
+          <div class="up d3" style="background: #171A21; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+            <div style="font-size: 14px; font-weight: 500">أوامر سريعة</div>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px">
+              <sc-for list="{{ commands }}" as="c" hint-placeholder-count="4"><span dir="ltr" style="height: 32px; border-radius: 8px; background: #1C2028; padding: 0 12px; display: inline-flex; align-items: center; font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #C9CDD4">{{ c }}</span></sc-for>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isSchedule }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 24px">
+          <div class="up"><h1 style="margin: 0; font-size: 24px; font-weight: 600">الجدولة والتكملة</h1><div style="color: #A1A7B3; font-size: 14px">مهام تشتغل وحدها، ومهام موقوفة تكمل أول ما يرجع حسابها. البرنامج لازم يكون مفتوح.</div></div>
+          <div class="up d1" style="background: #171A21; border-radius: 16px; overflow: hidden">
+            <div style="display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 16px; padding: 12px 20px; font-size: 12px; color: #A1A7B3; border-bottom: 1px solid #232731"><span>المهمة</span><span>الحساب</span><span>الموعد</span><span>الحالة</span></div>
+            <sc-for list="{{ jobs }}" as="j" hint-placeholder-count="4">
+              <div style="display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 16px; align-items: center; padding: 14px 20px; border-bottom: 1px solid #1C2028; font-size: 14px">
+                <span style="display: flex; flex-direction: column"><span>{{ j.name }}</span><span style="font-size: 12px; color: #A1A7B3">{{ j.group }}</span></span>
+                <span style="display: flex; align-items: center; gap: 8px"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{ j.color }}"></span>{{ j.account }}</span>
+                <span style="color: #C9CDD4">{{ j.when }}</span>
+                <span><span style="font-size: 12px; border-radius: 999px; padding: 2px 10px; background: {{ j.badgeBg }}; color: {{ j.badgeFg }}">{{ j.status }}</span></span>
+              </div>
+            </sc-for>
+          </div>
+          <button class="hov up d2" style="align-self: flex-start; height: 40px; border: 1px dashed #2E3440; border-radius: 12px; background: transparent; color: #E8E6E1; padding: 0 16px; display: flex; align-items: center; gap: 8px; font-size: 14px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>مهمة مجدولة</button>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isPlugins }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 24px">
+          <div class="up"><h1 style="margin: 0; font-size: 24px; font-weight: 600">الإضافات</h1><div style="color: #A1A7B3; font-size: 14px">أي إضافة MCP تضعها في مجلد الإضافات تظهر هنا وحدها، ويستخدمها Claude وChatGPT معًا.</div></div>
+          <div class="up d1" dir="ltr" style="text-align: right; font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #C9CDD4; background: #171A21; border-radius: 12px; padding: 12px 16px">~/Jisr/plugins</div>
+          <div class="up d2" style="display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px">
+            <sc-for list="{{ plugins }}" as="p" hint-placeholder-count="6">
+              <div style="background: #171A21; border-radius: 16px; padding: 16px 20px; display: flex; align-items: center; gap: 16px">
+                <span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 500">{{ p.name }}</span><span style="font-size: 12px; color: #A1A7B3">{{ p.hint }}</span></span>
+                <button role="switch" aria-checked="{{ p.on }}" aria-label="{{ p.name }}" onClick="{{ p.toggle }}" style="flex: 0 0 44px; width: 44px; height: 26px; border: 0; border-radius: 999px; background: {{ p.track }}; padding: 3px; display: flex; transition: background-color .25s ease"><span class="knob" style="width: 20px; height: 20px; border-radius: 50%; background: #E8E6E1; transform: translateX({{ p.shift }})"></span></button>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { tab: 'route', off: {} };
+  }
+  sw(id, label, hint, defOn) {
+    const on = this.state.off[id] === undefined ? defOn : !this.state.off[id];
+    return {
+      label, hint, name: label, on: String(on),
+      track: on ? '#7FD3C7' : '#2E3440',
+      shift: on ? '-18px' : '0px',
+      toggle: () => this.setState({ off: { ...this.state.off, [id]: on } })
+    };
+  }
+  renderVals() {
+    const T = [['route', 'الحسابات والتحويل'], ['prompt', 'التعليمات الخفية'], ['schedule', 'الجدولة والتكملة'], ['plugins', 'الإضافات']];
+    const tab = this.state.tab;
+    const amber = '#F2A65A', teal = '#7FD3C7';
+    return {
+      tabs: T.map(([id, label]) => ({
+        label, pressed: String(tab === id),
+        bg: tab === id ? '#1C2028' : 'transparent',
+        fg: tab === id ? '#E8E6E1' : '#A1A7B3',
+        pick: () => this.setState({ tab: id })
+      })),
+      isRoute: tab === 'route', isPrompt: tab === 'prompt', isSchedule: tab === 'schedule', isPlugins: tab === 'plugins',
+      rules: [
+        { from: 'ChatGPT · شخصي', fromColor: teal, to: 'Claude · العمل', alt: 'Claude · شخصي' },
+        { from: 'Claude · العمل', fromColor: amber, to: 'ChatGPT · شخصي', alt: 'نموذج محلي' },
+        { from: 'Claude · شخصي', fromColor: amber, to: 'ChatGPT · شخصي', alt: 'نموذج محلي' }
+      ],
+      switches: [
+        this.sw('fallback', 'انقل تلقائيًا بدون ما تسألني', 'المحادثة تكمل في البديل والسياق كامل', true),
+        this.sw('resume', 'كمّل المهمة أول ما يرجع الحساب', 'إذا ما فيه بديل، تنحفظ المهمة وتكمل وحدها', true),
+        this.sw('budget', 'اعتبر الحساب متوقفًا عند سقف الميزانية', 'السقف اليومي والأسبوعي اللي تحدده لكل مفتاح', true)
+      ],
+      groupPrompts: [
+        { name: 'تطبيق المتجر', text: 'المشروع React وTypeScript. اكتب كودًا كاملًا قابلًا للتشغيل، ووضّح أي ملف تغيّر.' },
+        { name: 'التسويق', text: 'الجمهور سعودي. النبرة ودّية وقصيرة. اقترح دائمًا نسختين.' },
+        { name: 'التصميم', text: 'استخدم ألوان جسر وخط IBM Plex Sans Arabic، وأعطني المعاينة مباشرة.' }
+      ],
+      commands: ['/مراجعة_كود', '/لخّص', '/ترجم', '/صمّم'],
+      jobs: [
+        { name: 'تكملة: خطة الإطلاق', group: 'التسويق', account: 'Claude · العمل', color: amber, when: 'عند رجوع الحساب', status: 'بانتظار الحساب', badgeBg: '#2A2218', badgeFg: amber },
+        { name: 'ملخص صباحي للمجموعات', group: 'الكل', account: 'ChatGPT · شخصي', color: teal, when: 'يوميًا ٧:٠٠ ص', status: 'مفعّلة', badgeBg: '#18262A', badgeFg: teal },
+        { name: 'مراجعة كود اليوم', group: 'تطبيق المتجر', account: 'Claude · العمل', color: amber, when: 'يوميًا ١١:٠٠ م', status: 'مفعّلة', badgeBg: '#18262A', badgeFg: teal },
+        { name: 'أفكار منشورات الأسبوع', group: 'التسويق', account: 'ChatGPT · شخصي', color: teal, when: 'الأحد ٩:٠٠ ص', status: 'متوقفة', badgeBg: '#1C2028', badgeFg: '#A1A7B3' }
+      ],
+      plugins: [
+        this.sw('files', 'الملفات', 'قراءة وكتابة في المجلدات اللي تسمح بها فقط', true),
+        this.sw('git', 'Git والطرفية', 'يشغّل الأوامر بعد موافقتك، ويعرض الفروقات', true),
+        this.sw('images', 'توليد الصور', 'عبر مفتاح OpenAI', true),
+        this.sw('video', 'توليد الفيديو', 'يحتاج مفتاح Google Gemini', false),
+        this.sw('design', 'التصميم والمعاينة', 'يعرض HTML وSVG مباشرة داخل المحادثة', true),
+        this.sw('local', 'نموذج محلي (Ollama)', 'بدون إنترنت، يعمل على جهازك', false),
+        this.sw('claudecode', 'الربط مع Claude Code', 'خادم على جهازك فقط تتصل به إضافة VS Code', true)
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

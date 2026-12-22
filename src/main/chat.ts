@@ -1,0 +1,518 @@
+import type { Lane, Message, Profile, Provider } from '../shared/types'
+import { ownWords, splitAttachments } from '../shared/attachments'
+import { findMentions } from '../shared/mentions'
+import { canTakeOver, effortOf, withOwn } from '../shared/rules'
+import { SessionLost, SignedOut } from './claudeCode'
+import { all, get, run, transaction, uuid } from './db'
+import { fitToWindow, providerName, render, systemFor, threadTurns, type Turn } from './context'
+import { ProviderStop, UserError } from './errors'
+import { discardUploads, uploadsIn } from './media'
+import { dropDelta, emit, emitDelta, toast } from './events'
+import { refreshPlanUsage, usageChanged } from './plans'
+import { streamFor, streamPlan } from './providers/dispatch'
+import type { ChatMessage, StreamResult } from './providers/types'
+import { AbortedError } from './providers/errors'
+import {
+  addUsage,
+  cutIds,
+  finishMessage,
+  getMessage,
+  getPlanSession,
+  getProfile,
+  getPrompt,
+  getSettings,
+  getThread,
+  insertJob,
+  insertMessage,
+  listMessages,
+  listProfiles,
+  NEW_TITLE,
+  routeFor,
+  setMeta,
+  setPlanSession,
+  setSignedOut,
+  touchThread
+} from './repo'
+import { fastJobs } from './net'
+import { codexAppTools } from './codexApps'
+import { skillPrompt } from './claudeLibrary'
+import { openToolbox } from './tools'
+import { readKey } from './vault'
+
+/* ───────── العمل الجاري في كل محادثة ───────── */
+
+export interface Work {
+  controllers: Set<AbortController>
+  cancelled: boolean
+}
+
+const work = new Map<string, Work>()
+
+export function isBusy(threadId: string): boolean {
+  return work.has(threadId)
+}
+
+export function begin(threadId: string): Work {
+  if (work.has(threadId)) throw new UserError('في رد شغال الآن في هذه المحادثة. انتظره أو أوقفه.')
+  const w: Work = { controllers: new Set(), cancelled: false }
+  work.set(threadId, w)
+  emit({ type: 'busy', threadId, busy: true })
+  return w
+}
+
+export function end(threadId: string): void {
+  work.delete(threadId)
+  emit({ type: 'busy', threadId, busy: false })
+}
+
+/** زر «إيقاف»: يقطع الرد الجاري ويلغي أي ردود بعده. */
+export function stopThread(threadId: string): void {
+  const w = work.get(threadId)
+  if (!w) return
+  w.cancelled = true
+  for (const c of w.controllers) c.abort()
+}
+
+export function stopAll(): void {
+  for (const id of work.keys()) stopThread(id)
+}
+
+/* ───────── رد واحد من حساب واحد ───────── */
+
+export interface ReplyOptions {
+  threadId: string
+  profile: Profile
+  work: Work
+  /** سياق جاهز (الوكيلان). بدونه يُبنى من المحادثة كاملة. */
+  turns?: Turn[]
+  /** ملاحظة تُضاف في آخر السياق ولا تُحفظ. */
+  trailingUser?: string
+  command?: string
+  auto?: boolean
+  handoffFrom?: string | null
+  runId?: string | null
+  round?: number | null
+  lane?: Lane | null
+  /** نموذج وجهد هذا الوكيل، بدل نموذج حسابه. */
+  own?: { model?: string; effort?: string }
+  /** محاولة تكملة: إذا فشلت تختفي بدل أن تترك بطاقة خطأ جديدة. */
+  discardOnFail?: boolean
+}
+
+export type Outcome =
+  | { ok: true; message: Message }
+  | { ok: false; message: Message; stop?: ProviderStop; aborted?: boolean }
+
+function msUntilMidnight(): number {
+  const d = new Date()
+  d.setHours(24, 0, 5, 0)
+  return d.getTime() - Date.now()
+}
+
+/** «اعتبر الحساب متوقفًا عند سقف الميزانية». */
+function checkBudget(profile: Profile): void {
+  if (!getSettings().budgetStops) return
+  if (profile.budgetDay && profile.used.day >= profile.budgetDay) {
+    throw new ProviderStop('budget', 'وصل هذا الحساب لسقفه اليومي.', msUntilMidnight())
+  }
+  if (profile.budgetWeek && profile.used.week >= profile.budgetWeek) {
+    throw new ProviderStop('budget', 'وصل هذا الحساب لسقفه الأسبوعي.', msUntilMidnight())
+  }
+}
+
+export async function generate(o: ReplyOptions): Promise<Outcome> {
+  const profile = withOwn(getProfile(o.profile.id) ?? o.profile, o.own)
+  const msg = insertMessage({
+    threadId: o.threadId,
+    role: 'assistant',
+    content: '',
+    profileId: profile.id,
+    provider: profile.provider,
+    model: profile.model,
+    source: o.runId ? 'relay' : 'live',
+    status: 'streaming',
+    auto: o.auto,
+    handoffFrom: o.handoffFrom ?? null,
+    runId: o.runId ?? null,
+    round: o.round ?? null,
+    lane: o.lane ?? null
+  })
+  touchThread(o.threadId)
+  emit({ type: 'message', message: msg })
+
+  const controller = new AbortController()
+  o.work.controllers.add(controller)
+  let text = ''
+  const done = (m: Message): Message => {
+    dropDelta(m.id)
+    emit({ type: 'message', message: m })
+    return m
+  }
+  const failed = (content: string, error: string): Message => {
+    if (!o.discardOnFail) return done(finishMessage(msg.id, { content, status: 'error', error }))
+    dropDelta(msg.id)
+    run('DELETE FROM messages WHERE id = :id', { id: msg.id })
+    emit({ type: 'thread', threadId: o.threadId })
+    return { ...msg, content, status: 'error', error }
+  }
+
+  try {
+    if (o.work.cancelled) throw new AbortedError()
+    checkBudget(profile)
+    const plan = profile.kind === 'plan'
+    if (plan && !profile.hasKey) throw new UserError('انتهى تسجيل دخول هذا الحساب. سجّل دخوله من الإعدادات.')
+    const apiKey = plan ? profile.id : await readKey(profile.id)
+    if (!apiKey) throw new UserError('ما فيه مفتاح محفوظ لهذا الحساب. أضفه من الإعدادات.')
+    const thread = getThread(o.threadId)
+    const system = systemFor(profile, thread?.groupId ?? null, o.command)
+    let turns = o.turns ?? threadTurns(o.threadId, msg.seq)
+    if (o.trailingUser) turns = [...turns, { role: 'user', content: o.trailingUser, provider: null, seq: msg.seq }]
+    const info = profile.models.find((m) => m.id === profile.model)
+    const apps = await codexAppTools(profile)
+    const effort = effortOf(profile)
+    if (controller.signal.aborted) throw new AbortedError()
+    const request = {
+      apiKey,
+      model: profile.model,
+      // Codex يثبت على آخر مستوى انرسل له، فنرسل التلقائي صراحة.
+      effort: effort.chosen ?? (plan && profile.provider === 'openai' ? effort.usual : null),
+      maxOutput: info?.maxOutput ?? null,
+      system,
+      signal: controller.signal,
+      toolbox: openToolbox({ threadId: o.threadId, profileId: profile.id, signal: controller.signal }, apps),
+      onToken: (t: string) => {
+        text += t
+        emitDelta(msg.id, o.threadId, t)
+      }
+    }
+    // النماذج الحديثة لا تقبل أن ينتهي السياق برد المساعد.
+    const endWithUser = (messages: ChatMessage[]): ChatMessage[] =>
+      messages[messages.length - 1]?.role === 'user' ? messages : [...messages, { role: 'user', content: 'تابع.' }]
+
+    // الاشتراك: برنامجه (Claude Code أو Codex) يتذكر جلسته، فنرسل الجديد فقط بدل المحادثة كاملة كل مرة.
+    // الجلسة تُحفظ بعد نجاح الرد فقط: أي فشل أو إيقاف تبدأ بعده جلسة جديدة بالمحادثة كاملة.
+    const keeps = plan && !o.turns
+    const abilities = { threadId: o.threadId, tools: profile.tools, literal: !!o.command }
+    const known = keeps ? getPlanSession(o.threadId, profile.id) : null
+    let session = known?.id ?? uuid()
+    let result: StreamResult | null = null
+    if (known) {
+      setPlanSession(o.threadId, profile.id, null)
+      const news = render(turns.filter((t) => t.seq > known.lastSeq), profile.provider)
+      try {
+        result = await streamPlan(profile, { ...request, ...abilities, messages: endWithUser(news), session: { id: session, resume: true } })
+      } catch (e) {
+        if (!(e instanceof SessionLost)) throw e
+        session = uuid()
+      }
+    }
+    if (!result) {
+      const messages = endWithUser(
+        await fitToWindow({ threadId: o.threadId, profile, apiKey, turns, system, signal: controller.signal })
+      )
+      result = keeps
+        ? await streamPlan(profile, { ...request, ...abilities, messages, session: { id: session, resume: false } })
+        : plan
+          ? await streamPlan(profile, { ...request, ...abilities, messages })
+          : await streamFor(profile, { ...request, messages })
+    }
+    addUsage(profile.id, result.tokensIn + result.tokensOut)
+    emit({ type: 'profiles' })
+    if (plan) usageChanged(profile.id)
+    if (controller.signal.aborted) throw new AbortedError()
+    if (keeps && result.text.trim()) setPlanSession(o.threadId, profile.id, { id: session, lastSeq: msg.seq })
+    const content = result.text || text
+    if (!content.trim() && !result.refused) {
+      return { ok: false, message: failed('', 'وصل رد فاضي من المزوّد.') }
+    }
+    return {
+      ok: true,
+      message: done(
+        finishMessage(msg.id, {
+          content,
+          status: 'done',
+          error: result.refused ? 'رفض النموذج إكمال هذا الطلب.' : null,
+          tokensIn: result.tokensIn,
+          tokensOut: result.tokensOut
+        })
+      )
+    }
+  } catch (err) {
+    if (err instanceof AbortedError || controller.signal.aborted) {
+      return { ok: false, aborted: true, message: done(finishMessage(msg.id, { content: text, status: 'stopped' })) }
+    }
+    if (err instanceof SignedOut) {
+      setSignedOut(profile.id)
+      emit({ type: 'profiles' })
+    }
+    if (err instanceof ProviderStop && profile.kind === 'plan') void refreshPlanUsage(profile.id)
+    if (err instanceof ProviderStop) return { ok: false, stop: err, message: failed(text, err.message) }
+    const message = err instanceof UserError ? err.message : `حدث خطأ غير متوقع: ${err instanceof Error ? err.message : String(err)}`
+    return { ok: false, message: failed(text, message) }
+  } finally {
+    o.work.controllers.delete(controller)
+  }
+}
+
+/* ───────── التحويل والتكملة ───────── */
+
+/** يحفظ مهمة «تكملة» تعيد المحاولة بنفس الحساب أول ما يرجع. */
+export function scheduleResume(threadId: string, profile: Profile, stop: ProviderStop, card: Message): void {
+  const thread = getThread(threadId)
+  if (!thread) return
+  const wait = fastJobs ? 300 : Math.max(15_000, stop.retryAfterMs)
+  const existing = get<{ id: string }>("SELECT id FROM jobs WHERE kind = 'resume' AND thread_id = :threadId", { threadId })
+  if (existing) {
+    run("UPDATE jobs SET next_run = :nextRun, status = 'waiting', profile_id = :profileId WHERE id = :id", {
+      id: existing.id,
+      nextRun: Date.now() + wait,
+      profileId: profile.id
+    })
+  } else {
+    insertJob({
+      kind: 'resume',
+      name: `تكملة: ${thread.title}`,
+      groupId: thread.groupId,
+      threadId,
+      profileId: profile.id,
+      schedule: null,
+      prompt: '',
+      status: 'waiting',
+      nextRun: Date.now() + wait
+    })
+  }
+  const waiting = finishMessage(card.id, {
+    content: card.content,
+    status: 'waiting',
+    error: `${(card.error ?? stop.message).replace(RESUME_NOTE, '')}${RESUME_NOTE}`
+  })
+  emit({ type: 'message', message: waiting })
+  emit({ type: 'jobs' })
+}
+
+const RESUME_NOTE = ' ستكمل المحادثة وحدها أول ما يرجع الحساب.'
+
+/** بطاقات «بانتظار الحساب» تبقى في المحادثة كسجل، بنص يناسب ما حدث. */
+export function settleWaiting(threadId: string, resumed: boolean): void {
+  const cards = all<{ id: string }>("SELECT id FROM messages WHERE thread_id = :threadId AND status = 'waiting'", { threadId })
+  for (const c of cards) {
+    const card = getMessage(c.id)
+    if (!card) continue
+    const error = `${(card.error ?? '').replace(RESUME_NOTE, '')}${resumed ? ' ثم رجع الحساب وكمّل.' : ''}`.trim()
+    emit({ type: 'message', message: finishMessage(c.id, { content: card.content, status: 'error', error }) })
+  }
+}
+
+/** محادثتك تحركت: أي تكملة منتظرة فيها لم تعد لها حاجة. */
+export function cancelResume(threadId: string): void {
+  settleWaiting(threadId, false)
+  if (run("DELETE FROM jobs WHERE kind = 'resume' AND thread_id = :threadId", { threadId }) > 0) emit({ type: 'jobs' })
+}
+
+/** يرد الحساب؛ وإذا توقف يتبع قاعدتك: البديل، ثم الانتظار أو الإيقاف. */
+export async function replyWithFallback(o: ReplyOptions): Promise<Outcome> {
+  const first = await generate(o)
+  if (first.ok || !first.stop || o.work.cancelled) return first
+
+  const settings = getSettings()
+  const route = routeFor(o.profile.id)
+  const then = route?.then ?? 'wait'
+  const alt = route?.to ? getProfile(route.to) : null
+  // لخطوة واحدة فقط، ولا تحويل تلقائي بين اشتراكين من نفس المزوّد.
+  if (alt && canTakeOver(o.profile, alt) && settings.autoFallback) {
+    const second = await generate({ ...o, profile: alt, auto: true, handoffFrom: o.profile.id })
+    if (second.ok || o.work.cancelled) return second
+    // البديل ما قدر يكمل: نرجع للحساب الأصلي أول ما يرجع (إذا كانت القاعدة «انتظر وكمّل»).
+    if (then === 'wait' && settings.resumeWhenBack) scheduleResume(o.threadId, o.profile, first.stop, first.message)
+    return second
+  }
+  if (then === 'wait' && settings.resumeWhenBack) scheduleResume(o.threadId, o.profile, first.stop, first.message)
+  return first
+}
+
+/* ───────── إرسال رسالة ───────── */
+
+/** الحساب الذي يرد على الذكر: الحالي إذا كان من نفس المزوّد، ثم آخر من رد في المحادثة، ثم الأول. */
+function pickProfile(provider: Provider, activeId: string, threadId: string, profiles: Profile[]): Profile {
+  const active = profiles.find((p) => p.id === activeId)
+  if (active?.provider === provider) return active
+  const recent = get<{ profile_id: string }>(
+    `SELECT profile_id FROM messages WHERE thread_id = :threadId AND role = 'assistant' AND provider = :provider
+     AND profile_id IS NOT NULL ORDER BY seq DESC LIMIT 1`,
+    { threadId, provider }
+  )
+  const byRecent = recent ? profiles.find((p) => p.id === recent.profile_id) : undefined
+  if (byRecent) return byRecent
+  const first = profiles.find((p) => p.provider === provider)
+  if (!first) throw new UserError(`ما عندك حساب ${providerName[provider]}. أضفه من الإعدادات.`)
+  return first
+}
+
+export function resolveTargets(text: string, activeId: string, threadId: string): Profile[] {
+  const profiles = listProfiles()
+  if (profiles.length === 0) throw new UserError('أضف حسابًا من الإعدادات أولًا.')
+  const order: Profile[] = []
+  for (const m of findMentions(text, profiles.map((p) => p.name))) {
+    const named = profiles.filter((p) => p.name === m.name)
+    const p = m.provider ? pickProfile(m.provider, activeId, threadId, profiles) : (named.find((x) => x.id === activeId) ?? named[0])
+    if (!order.some((x) => x.id === p.id)) order.push(p)
+  }
+  if (order.length === 0) {
+    const p = profiles.find((x) => x.id === activeId)
+    if (!p) throw new UserError('اختر الحساب الذي يرد.')
+    return [p]
+  }
+  return order
+}
+
+export function titleFrom(text: string): string {
+  const line = text.trim().split('\n')[0].trim()
+  return line.length > 40 ? `${line.slice(0, 40)}…` : line || NEW_TITLE
+}
+
+export function setTitleIfNew(threadId: string, text: string): void {
+  run('UPDATE threads SET title = :title WHERE id = :id AND title = :fresh', { id: threadId, title: titleFrom(text), fresh: NEW_TITLE })
+}
+
+/** text: كلامك. content: كلامك ومعه المرفقات فوقه، مثل ما ينحفظ وينرسل. title: لاسم المحادثة. */
+export function validText(raw: unknown, before: unknown = ''): { text: string; content: string; title: string } {
+  if (typeof raw !== 'string' || (before !== undefined && typeof before !== 'string')) throw new UserError('رسالة غير صالحة.')
+  const text = raw.trim()
+  // المرفقات تنتهي بسطر فاضي دايمًا، حتى لو جت من رسالة قديمة ما فيها كلام.
+  const top = before?.trim()
+  const content = `${top ? `${top}\n\n` : ''}${text}`.trim()
+  if (!content) throw new UserError('اكتب رسالة أولًا.')
+  if (content.length > 400_000) throw new UserError(before ? 'الرسالة ومرفقاتها أطول من الحد (٤٠٠ ألف حرف). شِل واحد من المرفقات.' : 'الرسالة أطول من الحد (٤٠٠ ألف حرف).')
+  return { text, content, title: text || (splitAttachments(content).list[0]?.name ?? '') }
+}
+
+/** «/مراجعة_كود ...»: نص الأمر يدخل التعليمات الخفية لهذا الرد فقط. */
+export function commandIn(text: string): string | undefined {
+  const m = /^\/(\S+)/.exec(text)
+  if (!m) return undefined
+  return getPrompt('command', m[1]) || skillPrompt(m[1], text.slice(m[0].length).trim())
+}
+
+/** «حساب «العمل»» إذا كان فيه حسابين من نفس المزوّد، وإلا اسمه بس. */
+const called = (p: Profile, among: Profile[]): string => (among.some((t) => t.id !== p.id && t.provider === p.provider) ? `حساب «${p.name}»` : providerName[p.provider])
+const yourTurn = (prev: Profile, p: Profile, among: Profile[]): string =>
+  `[جسر] رسالة المستخدم الأخيرة موجّهة لأكثر من حساب. ${called(prev, among)} ردّ أعلاه، والآن دورك أنت: ${called(p, among)}.`
+
+/** إعادة الرد على رسالتك الأخيرة تحتاج نفس اللي كان معها: الأمر السريع، ودور الحساب بين اللي ذكرتهم. */
+export function sameAsk(threadId: string, profile: Profile, beforeSeq = Number.MAX_SAFE_INTEGER): Pick<ReplyOptions, 'command' | 'trailingUser'> {
+  const list = listMessages(threadId).filter((m) => m.seq < beforeSeq)
+  const at = list.map((m) => m.role).lastIndexOf('user')
+  if (at < 0 || list[at].runId) return {}
+  const { words } = ownWords(list[at].content)
+  const done = list.slice(at + 1).filter((m) => m.role === 'assistant' && (m.status === 'done' || m.status === 'stopped') && m.profileId !== profile.id).at(-1)
+  const prev = done?.profileId ? getProfile(done.profileId) : null
+  const many = findMentions(words, listProfiles().map((p) => p.name)).length > 1
+  return { command: commandIn(words), trailingUser: prev && many ? yourTurn(prev, profile, [prev, profile]) : undefined }
+}
+
+export function send(input: { threadId: string; text: string; before?: string; profileId: string }): void {
+  const thread = getThread(input.threadId)
+  if (!thread) throw new UserError('المحادثة غير موجودة.')
+  // الذكر والأوامر من كلامك أنت بس، مو من داخل ملف أو محادثة مرفقة.
+  const { text, content, title } = validText(input.text, input.before)
+  const targets = resolveTargets(text, input.profileId, thread.id)
+  const command = commandIn(text)
+  const w = begin(thread.id)
+  try {
+    cancelResume(thread.id)
+    const user = insertMessage({ threadId: thread.id, role: 'user', content, profileId: targets[0].id })
+    setTitleIfNew(thread.id, title)
+    touchThread(thread.id)
+    emit({ type: 'message', message: user })
+    emit({ type: 'threads' })
+  } catch (e) {
+    end(thread.id)
+    throw e
+  }
+
+  void (async () => {
+    try {
+      for (let i = 0; i < targets.length; i++) {
+        if (w.cancelled) break
+        const prev = targets[i - 1]
+        const next = targets[i + 1]
+        await replyWithFallback({
+          threadId: thread.id,
+          profile: targets[i],
+          work: w,
+          command,
+          trailingUser: prev
+            ? yourTurn(prev, targets[i], targets)
+            : next
+              ? `[جسر] أنت ${called(targets[i], targets)}. سوّ الجزء الخاص بك فقط؛ بعد ما تخلص ينقل جسر المحادثة تلقائيًا إلى ${called(next, targets)}.`
+              : undefined
+        })
+      }
+    } finally {
+      emit({ type: 'threads' })
+      end(thread.id)
+    }
+  })()
+}
+
+/** الجلسات المحفوظة عند Claude Code و Codex، والملخصات، فيها كلام انحذف: تبدأ من جديد بنسخة جسر. */
+function forgetFrom(threadId: string, seq: number): void {
+  run('DELETE FROM plan_sessions WHERE thread_id = :threadId', { threadId })
+  run('DELETE FROM summaries WHERE thread_id = :threadId AND up_to_seq >= :seq', { threadId, seq })
+}
+
+/** تعديل رسالتك: تنحذف هي وكل اللي بعدها، وتنرسل بصيغتها الجديدة. */
+export function edit(input: { id: string; text: string; before?: string; profileId: string }): void {
+  const m = getMessage(input.id)
+  if (!m || m.role !== 'user') throw new UserError('الرسالة غير موجودة.')
+  if (m.runId) throw new UserError('رسالة الفريق ما تتعدل. اكتبها من جديد.')
+  if (isBusy(m.threadId)) throw new UserError('في رد شغال الآن في هذه المحادثة. انتظره أو أوقفه.')
+  // كل اللي ممكن يرفض الإرسال ينفحص قبل الحذف.
+  const { text } = validText(input.text, input.before)
+  resolveTargets(text, input.profileId, m.threadId)
+  const at = { threadId: m.threadId, seq: m.seq }
+  const uploads = uploadsIn('thread_id = :threadId AND seq >= :seq', at)
+  transaction(() => {
+    // رسائل مستوردة: نتذكر أنها انحذفت، عشان استيراد أحدث ما يرجّعها.
+    const ids = all<{ external_id: string }>('SELECT external_id FROM messages WHERE thread_id = :threadId AND seq >= :seq AND external_id IS NOT NULL', at).map((r) => r.external_id)
+    if (ids.length > 0) setMeta(`cut:${m.threadId}`, JSON.stringify([...cutIds(m.threadId), ...ids]))
+    run('DELETE FROM runs WHERE id IN (SELECT run_id FROM messages WHERE thread_id = :threadId AND seq >= :seq AND run_id IS NOT NULL)', at)
+    run('DELETE FROM messages WHERE thread_id = :threadId AND seq >= :seq', at)
+    forgetFrom(m.threadId, m.seq)
+  })
+  emit({ type: 'cut', ...at })
+  send({ threadId: m.threadId, text: input.text, before: input.before, profileId: input.profileId })
+  discardUploads(uploads)
+}
+
+/** «رد ثاني» على نفس رسالتك: القديم يبقى لين ينجح الجديد. */
+async function replaceReply(old: Message, profile: Profile, w: Work): Promise<void> {
+  const out = await generate({ threadId: old.threadId, profile, work: w, turns: threadTurns(old.threadId, old.seq), discardOnFail: true, ...sameAsk(old.threadId, profile, old.seq) })
+  if (out.ok) run('DELETE FROM messages WHERE id = :id', { id: old.id })
+  else if (out.aborted) run('DELETE FROM messages WHERE id = :id', { id: out.message.id })
+  else toast(out.message.error ?? 'ما قدر يرد من جديد.', 'error')
+  if (out.ok) forgetFrom(old.threadId, old.seq)
+  emit({ type: 'thread', threadId: old.threadId })
+}
+
+/** «أعد المحاولة» أو «أكمل على …»: رد جديد على آخر رسالة بالحساب المختار. */
+export function retry(input: { threadId: string; profileId: string; replace?: string }): void {
+  const thread = getThread(input.threadId)
+  if (!thread) throw new UserError('المحادثة غير موجودة.')
+  const profile = getProfile(input.profileId)
+  if (!profile) throw new UserError('الحساب غير موجود.')
+  const old = input.replace ? getMessage(input.replace) : null
+  if (input.replace && (!old || old.threadId !== thread.id || old.role !== 'assistant' || old.runId || listMessages(thread.id).at(-1)?.id !== old.id)) throw new UserError('يتبدّل آخر رد في المحادثة بس.')
+  const w = begin(thread.id)
+  cancelResume(thread.id)
+  void (async () => {
+    try {
+      if (old) await replaceReply(old, profile, w)
+      else await replyWithFallback({ threadId: thread.id, profile, work: w, ...sameAsk(thread.id, profile) })
+    } finally {
+      emit({ type: 'threads' })
+      end(thread.id)
+    }
+  })()
+}
+

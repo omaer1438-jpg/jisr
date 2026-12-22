@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>جسر — النسخة النهائية</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Reem+Kufi:wght@700&display=swap">
+<style>
+body{margin:0;background:#0F1115}
+button,textarea{font-family:inherit;cursor:pointer}
+@keyframes up{from{opacity:0;transform:translateY(8px)}}
+@keyframes fade{from{opacity:0}}
+@keyframes ring{from{stroke-dasharray:0 100}}
+@keyframes draw{from{clip-path:inset(0 50% 0 50%)}}
+@keyframes pulse{50%{opacity:.3}}
+.up{animation:up .5s cubic-bezier(.2,.7,.2,1) backwards}
+.fade{animation:fade .6s ease backwards}
+.ring{animation:ring 1.2s cubic-bezier(.2,.7,.2,1) backwards}
+.draw{animation:draw .9s cubic-bezier(.2,.7,.2,1) .2s backwards}
+.pulse{animation:pulse 1.4s ease-in-out infinite}
+.d1{animation-delay:.08s}.d2{animation-delay:.16s}.d3{animation-delay:.24s}.d4{animation-delay:.32s}.d5{animation-delay:.4s}
+.hov{transition:background-color .2s ease,transform .2s ease}.hov:hover{background-color:#1C2028}.hov:active{transform:scale(.97)}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div dir="rtl" style="min-height: 900px; display: flex; flex-wrap: wrap; background: #0F1115; color: #E8E6E1; font-family: 'IBM Plex Sans Arabic', system-ui, sans-serif; font-size: 15px; line-height: 1.7">
+
+  <aside style="flex: 1 1 288px; max-width: 288px; box-sizing: border-box; background: #14171D; padding: 24px 16px; display: flex; flex-direction: column; gap: 24px">
+    <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 4px">
+      <div role="img" aria-label="جسر" style="width: 48px; height: 48px; border-radius: 13px; background: #0F1115; box-shadow: inset 0 0 0 1px #2E3440; display: flex; align-items: center; justify-content: center">
+        <span style="position: relative; display: inline-block; padding-top: 6px; font-family: 'Reem Kufi', sans-serif; font-weight: 700; font-size: 17px; line-height: 1.1"><svg class="draw" aria-hidden="true" viewBox="0 0 200 20" preserveAspectRatio="none" style="position: absolute; top: 0; left: 0; width: 100%; height: 5px"><path d="M2 18 Q100 -8 198 18 Q100 4 2 18 Z" fill="#7FD3C7"/></svg>جسر</span>
+      </div>
+      <div style="display: flex; gap: 4px">
+        <button class="hov" aria-label="بحث" style="width: 40px; height: 40px; border: 0; border-radius: 12px; background: transparent; color: #A1A7B3; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg></button>
+        <a class="hov" href="Settings.dc.html" aria-label="الإعدادات" style="width: 40px; height: 40px; border-radius: 12px; color: #A1A7B3; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></a>
+      </div>
+    </div>
+
+    <button class="hov" style="height: 40px; border: 0; border-radius: 12px; background: #1C2028; color: #E8E6E1; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>محادثة جديدة</button>
+
+    <nav aria-label="المجموعات" style="display: flex; flex-direction: column; gap: 2px">
+      <div style="display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #A1A7B3; padding: 0 12px 4px"><span>المجموعات</span><button class="hov" aria-label="مجموعة جديدة" style="width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: #A1A7B3; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
+      <button class="hov" aria-expanded="true" style="border: 0; border-radius: 10px; background: transparent; color: #E8E6E1; padding: 8px 12px; display: flex; align-items: center; gap: 8px; font-size: 14px; text-align: right"><span style="color: #A1A7B3; display: flex"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span style="flex: 1">التسويق</span><span style="font-size: 12px; color: #A1A7B3">3</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A1A7B3" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      <a class="hov" href="#" style="text-decoration: none; color: #E8E6E1; background: #1C2028; border-radius: 10px; padding: 6px 12px 6px 12px; margin-inline-start: 24px; display: flex; align-items: center; justify-content: space-between; font-size: 14px">صفحة الترحيب<span style="display: flex; gap: 4px"><span style="width: 6px; height: 6px; border-radius: 50%; background: #F2A65A"></span><span style="width: 6px; height: 6px; border-radius: 50%; background: #7FD3C7"></span></span></a>
+      <a class="hov" href="#" style="text-decoration: none; color: #C9CDD4; background: transparent; border-radius: 10px; padding: 6px 12px 6px 12px; margin-inline-start: 24px; display: flex; align-items: center; justify-content: space-between; font-size: 14px">خطة الإطلاق<span style="display: flex; gap: 4px"><span style="width: 6px; height: 6px; border-radius: 50%; background: #F2A65A"></span><span style="width: 6px; height: 6px; border-radius: 50%; background: #7FD3C7"></span></span></a>
+      <a class="hov" href="#" style="text-decoration: none; color: #C9CDD4; background: transparent; border-radius: 10px; padding: 6px 12px 6px 12px; margin-inline-start: 24px; display: flex; align-items: center; justify-content: space-between; font-size: 14px">أفكار منشورات<span style="display: flex; gap: 4px"><span style="width: 6px; height: 6px; border-radius: 50%; background: #7FD3C7"></span></span></a>
+      <button class="hov" aria-expanded="false" style="border: 0; border-radius: 10px; background: transparent; color: #C9CDD4; padding: 8px 12px; display: flex; align-items: center; gap: 8px; font-size: 14px; text-align: right"><span style="color: #A1A7B3; display: flex"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span style="flex: 1">تطبيق المتجر</span><span style="font-size: 12px; color: #A1A7B3">5</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A1A7B3" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <button class="hov" aria-expanded="false" style="border: 0; border-radius: 10px; background: transparent; color: #C9CDD4; padding: 8px 12px; display: flex; align-items: center; gap: 8px; font-size: 14px; text-align: right"><span style="color: #A1A7B3; display: flex"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span style="flex: 1">التصميم</span><span style="font-size: 12px; color: #A1A7B3">2</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A1A7B3" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <button class="hov" aria-expanded="false" style="border: 0; border-radius: 10px; background: transparent; color: #C9CDD4; padding: 8px 12px; display: flex; align-items: center; gap: 8px; font-size: 14px; text-align: right"><span style="color: #A1A7B3; display: flex"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span style="flex: 1">مستوردة من ChatGPT</span><span style="font-size: 12px; color: #A1A7B3">14</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A1A7B3" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+    </nav>
+
+    <div style="margin-top: auto; display: flex; flex-direction: column; gap: 4px">
+      <div style="display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #A1A7B3; padding: 0 12px 4px"><span>الحسابات</span><span>الخارجية أسبوع · الداخلية يوم</span></div>
+      <sc-for list="{{ accounts }}" as="a" hint-placeholder-count="3">
+        <button class="hov" onClick="{{ a.pick }}" aria-pressed="{{ a.pressed }}" style="border: 0; border-radius: 12px; background: {{ a.bg }}; color: #E8E6E1; padding: 8px 12px; display: flex; align-items: center; gap: 12px; text-align: right">
+          <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true" style="flex: 0 0 36px; transform: rotate(-90deg)">
+            <circle cx="18" cy="18" r="15" fill="none" stroke="#232731" stroke-width="3"/>
+            <circle class="ring" cx="18" cy="18" r="15" fill="none" stroke="{{ a.color }}" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="{{ a.week }}"/>
+            <circle cx="18" cy="18" r="9" fill="none" stroke="#232731" stroke-width="3"/>
+            <circle class="ring d2" cx="18" cy="18" r="9" fill="none" stroke="{{ a.color }}" stroke-opacity="0.6" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="{{ a.day }}"/>
+          </svg>
+          <span style="flex: 1; display: flex; flex-direction: column; line-height: 1.4">
+            <span style="font-size: 14px">{{ a.name }}</span>
+            <span style="font-size: 12px; color: #A1A7B3">{{ a.usage }}</span>
+          </span>
+          <span dir="ltr" style="font-size: 12px; color: #A1A7B3">{{ a.key }}</span>
+        </button>
+      </sc-for>
+    </div>
+  </aside>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="height: 64px; box-sizing: border-box; padding: 0 32px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; border-bottom: 1px solid #1C2028">
+      <h1 style="justify-self: start; margin: 0; font-size: 16px; font-weight: 600">صفحة الترحيب</h1>
+      <div role="group" aria-label="طريقة العرض" style="justify-self: center; display: flex; gap: 4px; background: #14171D; border-radius: 999px; padding: 4px">
+        <button aria-pressed="{{ isChat }}" onClick="{{ toChat }}" style="height: 32px; border: 0; border-radius: 999px; background: {{ chatTab }}; color: {{ chatTabText }}; padding: 0 18px; font-size: 13px; transition: background-color .25s ease, color .25s ease">محادثة</button>
+        <button aria-pressed="{{ isDuo }}" onClick="{{ toDuo }}" style="height: 32px; border: 0; border-radius: 999px; background: {{ duoTab }}; color: {{ duoTabText }}; padding: 0 18px; font-size: 13px; transition: background-color .25s ease, color .25s ease">وكيلان</button>
+      </div>
+      <div style="justify-self: end; display: flex; align-items: center; gap: 8px; font-size: 13px; color: #A1A7B3">
+        <span style="width: 6px; height: 6px; border-radius: 50%; background: #F2A65A"></span>Claude
+        <span style="width: 6px; height: 6px; border-radius: 50%; background: #7FD3C7; margin-inline-start: 8px"></span>ChatGPT
+      </div>
+    </header>
+
+    <sc-if value="{{ isChat }}" hint-placeholder-val="{{ true }}">
+      <div style="flex: 1; width: 100%; max-width: 720px; margin: 0 auto; box-sizing: border-box; padding: 40px 32px; display: flex; flex-direction: column; gap: 24px">
+        <div class="up" style="align-self: flex-start; max-width: 85%; background: #1C2028; border-radius: 18px; padding: 12px 18px"><bdi dir="ltr" style="color: #F2A65A">@Claude</bdi> اكتب نص صفحة الترحيب، ثم <bdi dir="ltr" style="color: #7FD3C7">@ChatGPT</bdi> راجعه.</div>
+        <div class="up d1" style="display: flex; flex-direction: column; gap: 6px">
+          <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #A1A7B3"><span style="width: 8px; height: 8px; border-radius: 50%; background: #F2A65A"></span>Claude · العمل</div>
+          <div style="color: #C9CDD4">«كل حساباتك، محادثة واحدة. ابدأ في أي حساب وكمّل في غيره بدون ما تنسخ شيء.»</div>
+        </div>
+        <div class="up d2" style="display: flex; flex-direction: column; gap: 6px">
+          <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #A1A7B3"><span style="width: 8px; height: 8px; border-radius: 50%; background: #7FD3C7"></span>ChatGPT · شخصي<span style="font-size: 12px; border: 1px solid #2E3440; border-radius: 999px; padding: 0 8px">تلقائي</span></div>
+          <div style="color: #C9CDD4">واضح. أقترح «بدون نسخ ولصق» بدل «بدون ما تنسخ شيء» لأنها أقصر.</div>
+        </div>
+        <div class="fade d3" role="separator" style="display: flex; align-items: center; gap: 16px; font-size: 12px; color: #A1A7B3">
+          <span style="flex: 1; height: 1px; background: #232731"></span>
+          <span style="display: flex; align-items: center; gap: 8px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h12M16 4l3 3-3 3M17 17H5M8 14l-3 3 3 3"/></svg>تابعت على ChatGPT · شخصي — السياق كامل</span>
+          <span style="flex: 1; height: 1px; background: #232731"></span>
+        </div>
+        <div class="up d4" style="align-self: flex-start; max-width: 85%; background: #1C2028; border-radius: 18px; padding: 12px 18px">طبّق الاقتراح وأعطني نسخة إنجليزية قصيرة.</div>
+        <div class="up d5" style="display: flex; flex-direction: column; gap: 6px">
+          <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #A1A7B3"><span style="width: 8px; height: 8px; border-radius: 50%; background: #7FD3C7"></span>ChatGPT · شخصي</div>
+          <div style="color: #C9CDD4">«كل حساباتك، محادثة واحدة، بدون نسخ ولصق.» — <bdi dir="ltr">“All your accounts, one conversation.”</bdi></div>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isDuo }}" hint-placeholder-val="{{ false }}">
+      <div style="flex: 1; width: 100%; box-sizing: border-box; padding: 32px; display: flex; flex-direction: column; gap: 16px">
+        <div class="fade" style="display: flex; align-items: center; justify-content: space-between">
+          <div style="font-size: 14px; color: #C9CDD4">Claude يكتب ثم ChatGPT يراجع · إذا توقف أحدهما يكمل الآخر</div>
+          <button class="hov" onClick="{{ toChat }}" style="height: 36px; border: 1px solid #2E3440; border-radius: 999px; background: transparent; color: #E8E6E1; padding: 0 16px; display: flex; align-items: center; gap: 8px; font-size: 13px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>إيقاف</button>
+        </div>
+        <div style="display: grid; grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr); align-content: start">
+          <div class="up" style="display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px"><span style="display: flex; align-items: center; gap: 8px; font-weight: 500"><span style="width: 8px; height: 8px; border-radius: 50%; background: #F2A65A"></span>Claude · العمل</span><span style="font-size: 12px; color: #A1A7B3">الكاتب</span></div>
+          <div></div>
+          <div class="up" style="display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px"><span style="display: flex; align-items: center; gap: 8px; font-weight: 500"><span style="width: 8px; height: 8px; border-radius: 50%; background: #7FD3C7"></span>ChatGPT · شخصي</span><span style="font-size: 12px; color: #A1A7B3">المراجع</span></div>
+
+          <div class="up d1" style="padding: 10px 0"><div style="background: #14171D; border-radius: 16px; padding: 20px; color: #C9CDD4"><div style="font-size: 12px; color: #A1A7B3; margin-bottom: 8px">الجولة ١</div>خطة إطلاق من ثلاث مراحل: نسخة تجريبية، ثم قائمة انتظار، ثم إطلاق عام.</div></div>
+          <div aria-hidden="true" style="display: flex; align-items: center; justify-content: center; background: linear-gradient(#2E3440, #2E3440) center bottom / 1px 50% no-repeat"><span class="fade d1" style="width: 28px; height: 28px; border-radius: 50%; background: #1C2028; color: #A1A7B3; font-size: 12px; display: flex; align-items: center; justify-content: center">١</span></div>
+          <div class="up d2" style="padding: 10px 0"><div style="background: #14171D; border-radius: 16px; padding: 20px; color: #C9CDD4"><div style="font-size: 12px; color: #A1A7B3; margin-bottom: 8px">الجولة ١</div>المرحلة الثانية غامضة: كيف تمنع قائمة الانتظار من أن تطول بلا نهاية؟</div></div>
+
+          <div class="up d2" style="padding: 10px 0"><div style="background: #14171D; border-radius: 16px; padding: 20px; color: #C9CDD4"><div style="font-size: 12px; color: #A1A7B3; margin-bottom: 8px">الجولة ٢</div>قائمة الانتظار تفتح بدعوات، وكل مستخدم يدعو ثلاثة.</div></div>
+          <div aria-hidden="true" style="display: flex; align-items: center; justify-content: center; background: linear-gradient(#2E3440, #2E3440) center / 1px 100% no-repeat"><span class="fade d2" style="width: 28px; height: 28px; border-radius: 50%; background: #1C2028; color: #A1A7B3; font-size: 12px; display: flex; align-items: center; justify-content: center">٢</span></div>
+          <div class="up d3" style="padding: 10px 0"><div style="background: #14171D; border-radius: 16px; padding: 20px; color: #C9CDD4"><div style="font-size: 12px; color: #A1A7B3; margin-bottom: 8px">الجولة ٢</div>الدعوات تحل المشكلة. أقترح حدًا أقصى أسبوعين قبل الإطلاق العام.</div></div>
+
+          <div class="up d3" style="padding: 10px 0"><div style="border: 1px dashed #2E3440; border-radius: 16px; padding: 19px; color: #A1A7B3"><div style="font-size: 12px; margin-bottom: 8px">الجولة ٣</div>توقف Claude: وصل هذا الحساب لحده اليومي.</div></div>
+          <div aria-hidden="true" style="display: flex; align-items: center; justify-content: center; background: linear-gradient(#2E3440, #2E3440) center top / 1px 50% no-repeat"><span class="fade d3" style="width: 28px; height: 28px; box-sizing: border-box; border-radius: 50%; border: 1px solid #7FD3C7; background: #0F1115; color: #7FD3C7; font-size: 12px; display: flex; align-items: center; justify-content: center">٣</span></div>
+          <div class="up d4" style="padding: 10px 0"><div style="background: #14171D; border-radius: 16px; padding: 20px; color: #C9CDD4; box-shadow: inset 0 0 0 1px #2F5550"><div style="font-size: 12px; color: #7FD3C7; margin-bottom: 8px">الجولة ٣ · أكمل مكان Claude</div>أطبّق التعديلين وأكتب النسخة النهائية<span class="pulse" aria-hidden="true">…</span></div></div>
+        </div>
+      </div>
+    </sc-if>
+
+    <div style="width: 100%; max-width: 720px; margin: 0 auto; box-sizing: border-box; padding: 0 32px 32px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; justify-content: center; gap: 8px">
+        <button class="hov" style="height: 32px; border: 1px solid #232731; border-radius: 999px; background: transparent; color: #A1A7B3; padding: 0 14px; font-size: 13px"><bdi dir="ltr">@Claude</bdi></button>
+        <button class="hov" style="height: 32px; border: 1px solid #232731; border-radius: 999px; background: transparent; color: #A1A7B3; padding: 0 14px; font-size: 13px"><bdi dir="ltr">@ChatGPT</bdi></button>
+        <button class="hov" onClick="{{ toDuo }}" style="height: 32px; border: 1px solid #232731; border-radius: 999px; background: transparent; color: #A1A7B3; padding: 0 14px; font-size: 13px; display: flex; align-items: center; gap: 6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg>كاتب ثم مراجع</button>
+      </div>
+      <div style="background: #171A21; border: 1px solid #232731; border-radius: 20px; padding: 12px 12px 12px 12px; display: flex; flex-direction: column; gap: 8px">
+        <label for="msg-f" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">رسالتك</label>
+        <textarea id="msg-f" rows="1" placeholder="{{ placeholder }}" style="border: 0; outline: 0; resize: none; background: transparent; color: #E8E6E1; font-size: 15px; line-height: 24px; height: 24px; padding: 4px 8px"></textarea>
+        <div style="display: flex; align-items: center; justify-content: space-between">
+          <span style="display: flex; align-items: center; gap: 8px"><button class="hov" aria-label="إرفاق ملف أو صورة" style="width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: #A1A7B3; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <span style="height: 32px; border-radius: 999px; background: #1C2028; padding: 0 14px; display: flex; align-items: center; gap: 8px; font-size: 13px; transition: color .25s ease"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{ activeColor }}; transition: background-color .25s ease"></span>{{ activeName }}</span></span>
+          <button class="hov" aria-label="إرسال" style="width: 36px; height: 36px; border: 0; border-radius: 50%; background: #7FD3C7; color: #0F1115; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { mode: 'chat', active: 'gpt' };
+  }
+  renderVals() {
+    const list = [
+      { id: 'cw', name: 'Claude · العمل', color: '#F2A65A', day: 42, week: 68, key: '⌃1' },
+      { id: 'gpt', name: 'ChatGPT · شخصي', color: '#7FD3C7', day: 18, week: 35, key: '⌃2' },
+      { id: 'cp', name: 'Claude · شخصي', color: '#F2A65A', day: 6, week: 22, key: '⌃3' }
+    ];
+    const accounts = list.map((a) => ({
+      ...a,
+      week: a.week + ' 100',
+      day: a.day + ' 100',
+      usage: 'اليوم ' + a.day + '٪ · الأسبوع ' + a.week + '٪',
+      pressed: String(this.state.active === a.id),
+      bg: this.state.active === a.id ? '#1C2028' : 'transparent',
+      pick: () => this.setState({ active: a.id })
+    }));
+    const act = list.find((a) => a.id === this.state.active);
+    const duo = this.state.mode === 'duo';
+    return {
+      accounts,
+      activeName: act.name,
+      activeColor: act.color,
+      isChat: !duo,
+      isDuo: duo,
+      chatTab: duo ? 'transparent' : '#232731',
+      chatTabText: duo ? '#A1A7B3' : '#E8E6E1',
+      duoTab: duo ? '#232731' : 'transparent',
+      duoTabText: duo ? '#E8E6E1' : '#A1A7B3',
+      placeholder: duo ? 'رسالة للوكيلين…' : 'اكتب، أو اذكر حسابًا بـ @',
+      toChat: () => this.setState({ mode: 'chat' }),
+      toDuo: () => this.setState({ mode: 'duo' })
+    };
+  }
+}
+</script>
+</body>
+</html>

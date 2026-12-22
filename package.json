@@ -1,0 +1,46 @@
+{
+  "name": "jisr",
+  "productName": "جسر",
+  "version": "0.1.0",
+  "description": "كل حساباتك، محادثة واحدة.",
+  "author": "Omar Al Olayan",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "electron-vite build && node --test --test-concurrency=1 \"tests/*.test.mjs\""
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.22.0",
+    "@fontsource/ibm-plex-mono": "5.3.2",
+    "@fontsource/ibm-plex-sans-arabic": "5.3.1",
+    "onnxruntime-node": "1.30.0",
+    "openai": "7.77.0",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1",
+    "yauzl": "3.4.0"
+  },
+  "devDependencies": {
+    "@huggingface/tokenizers": "0.2.0",
+    "@huggingface/transformers": "4.3.2",
+    "@types/node": "^22.10.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/yauzl": "3.4.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "electron": "45.8.1",
+    "electron-vite": "6.0.0",
+    "lucide-react": "1.94.0",
+    "pdfjs-dist": "6.5.438",
+    "playwright-core": "1.66.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.4",
+    "zustand": "5.1.0"
+  }
+}

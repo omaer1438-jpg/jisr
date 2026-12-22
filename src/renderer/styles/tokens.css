@@ -1,0 +1,56 @@
+:root {
+  /* الألوان */
+  --bg: #0F1115;
+  --sidebar: #14171D;
+  --card: #171A21;
+  --raised: #1C2028;
+  --divider: #232731;
+  --border: #2E3440;
+  --text: #E8E6E1;
+  --text-reply: #C9CDD4;
+  --text-muted: #A1A7B3;
+  --claude: #F2A65A;
+  --chatgpt: #7FD3C7;
+  --gemini: #8AB4F8;
+  --muse: #C9A7F5;
+  --primary: var(--chatgpt);
+  --primary-hover: #9ADDD3;
+  --handoff-border: #2F5550;
+  --primary-on-light: #17756A;
+  --light-bg: #F4F2EE;
+  --text-on-light: #141413;
+
+  /* المسافات */
+  --s-4: 4px;
+  --s-8: 8px;
+  --s-12: 12px;
+  --s-16: 16px;
+  --s-24: 24px;
+  --s-32: 32px;
+  --s-48: 48px;
+
+  /* الزوايا */
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 16px;
+  --r-xl: 20px;
+  --r-bubble: 18px;
+  --r-pill: 999px;
+
+  /* الخط */
+  --font-ui: 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --t-12: 12px;
+  --t-13: 13px;
+  --t-15: 15px;
+  --t-16: 16px;
+  --t-20: 20px;
+  --t-28: 28px;
+
+  /* الحركة */
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+  --dur-fast: .15s;
+  --dur: .24s;
+  --dur-slow: .5s;
+  --stagger: .08s;
+}

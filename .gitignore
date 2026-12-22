@@ -1,0 +1,16 @@
+node_modules/
+out/
+dist/
+*.log
+.env*
+# مفاتيح وكوكيز: لا تُرفع أبدًا
+*.key
+*.pem
+*.tsbuildinfo
+*.zip
+*.db*
+*.sqlite*
+*.pfx
+*.p12
+*.jks
+.claude/

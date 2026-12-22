@@ -1,0 +1,169 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--t-15);
+  line-height: 1.7;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: inherit;
+  transition: background-color .2s ease, color .2s ease, border-color .2s ease, transform .2s ease;
+}
+
+/* نظام حركة واحد: الألوان والحدود تتغير بنعومة بنفس السرعة في كل مكان. */
+button,
+a,
+.field,
+.select,
+textarea {
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+button:active {
+  transform: scale(.97);
+}
+
+:focus-visible {
+  outline: 2px solid var(--chatgpt);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* أشرطة التمرير: رفيعة وبدون أسهم */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--border) padding-box;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+/* الحركة */
+@keyframes up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ring {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+
+@keyframes draw {
+  from {
+    clip-path: inset(0 50% 0 50%);
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(.96) translateY(-4px);
+  }
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: .3;
+  }
+}
+
+.anim-up {
+  animation: up .5s var(--ease) backwards;
+}
+
+.anim-pop {
+  animation: pop var(--dur) var(--ease) backwards;
+}
+
+.anim-slide {
+  animation: slide-in var(--dur) var(--ease) backwards;
+}
+
+.anim-fade {
+  animation: fade .5s ease backwards;
+}
+
+.pulse {
+  /* خطوات بدل حركة مستمرة: ترسم مرات قليلة في الثانية. */
+  animation: pulse 1.6s steps(3) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

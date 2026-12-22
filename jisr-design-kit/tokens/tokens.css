@@ -1,0 +1,43 @@
+:root {
+  --color-bg: #0F1115;
+  --color-sidebar: #14171D;
+  --color-card: #171A21;
+  --color-raised: #1C2028;
+  --color-divider: #232731;
+  --color-border: #2E3440;
+  --color-text: #E8E6E1;
+  --color-text-reply: #C9CDD4;
+  --color-text-muted: #A1A7B3;
+  --color-claude: #F2A65A;
+  --color-chatgpt: #7FD3C7;
+  --color-primary: #7FD3C7;
+  --color-primary-on-light: #17756A;
+  --color-light-bg: #F4F2EE;
+  --color-text-on-light: #141413;
+  --font-ui: 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-logo: 'Reem Kufi', sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+  --text-12: 12px;
+  --text-13: 13px;
+  --text-15: 15px;
+  --text-16: 16px;
+  --text-20: 20px;
+  --text-28: 28px;
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-48: 48px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+  --ease: cubic-bezier(.2,.7,.2,1);
+}
+
+@keyframes jisr-up { from { opacity: 0; transform: translateY(8px); } }
+@keyframes jisr-ring { from { stroke-dasharray: 0 100; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
