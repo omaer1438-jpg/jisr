@@ -35,7 +35,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 /**
  * يشغّل جسر. مرّر dir و mock من تشغيل سابق لاختبار أن البيانات تبقى بعد إعادة التشغيل.
- * @param {{ seed?: 'demo' | null, dir?: string, mock?: any, contextLimit?: number, claude?: string, fake?: string, codex?: string, env?: Record<string, string>, args?: string[] }} [o]
+ * @param {{ seed?: 'demo' | null, dir?: string, mock?: any, contextLimit?: number, claude?: string, fake?: string, codex?: string, agy?: string, muse?: string, env?: Record<string, string>, args?: string[] }} [o]
  */
 export async function startJisr(o = {}) {
   const base = o.dir ?? mkdtempSync(join(tmpdir(), 'jisr-test-'))
@@ -55,6 +55,9 @@ export async function startJisr(o = {}) {
   if (o.fake) env.JISR_FAKE_CLAUDE = o.fake
   // ونفس الشيء مع Codex.
   env.JISR_TEST_CODEX = o.codex ?? ''
+  // وبرامج Google و Meta.
+  env.JISR_TEST_AGY = o.agy ?? ''
+  env.JISR_TEST_MUSE = o.muse ?? ''
   // مجلد مستخدم مؤقت: ما يقرأ إضافاتك ولا شغلك من Claude.
   env.USERPROFILE = env.HOME = join(base, 'home')
   mkdirSync(env.HOME, { recursive: true })
@@ -102,6 +105,8 @@ export function mainErrors(log) {
     .join('')
     .split('\n')
     .filter((l) => /\[ipc |Error|Unhandled|deprecated/i.test(l))
+    // رسالة داخلية من Chromium إذا كان الجهاز مضغوط، مو من جسر.
+    .filter((l) => !/interface_endpoint_client\.cc/.test(l))
     .filter((l) => !/DevTools|GPU|gpu_|Autofill|sandbox|ERROR:.*(cache|disk_cache|net_)/i.test(l))
 }
 

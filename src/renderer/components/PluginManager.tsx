@@ -22,7 +22,7 @@ const serverName = (name: string): string => name.replace(/^plugin:/, '').replac
 
 export function PluginManager() {
   const profiles = useStore((s) => s.profiles)
-  const plans = profiles.filter((p) => p.kind === 'plan')
+  const plans = profiles.filter((p) => p.kind === 'plan' && (p.provider === 'anthropic' || p.provider === 'openai'))
   const [chosen, setChosen] = useState('')
   const p = plans.find((x) => x.id === chosen) ?? plans[0]
   const setView = useStore((s) => s.setView)

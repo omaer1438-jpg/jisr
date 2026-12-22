@@ -6,8 +6,8 @@ import { answerApproval, listApprovals } from './approvals'
 import { keepZip } from './archives'
 import { addModel, addProfile, patchSettings, removeModel, refreshModels, removeProfile, setRoute, updateProfile } from './accounts'
 import { cancelResume, edit, isBusy, retry, send, stopThread } from './chat'
-import { cancelSignIn, submitLoginCode } from './claudeCode'
-import { cancelCodexSignIn } from './codex'
+import { submitLoginCode } from './claudeCode'
+import { hasProgram, isAcp, submitAcpCode } from './acp'
 import { codexTools, setCodexApp } from './codexApps'
 import { estimate, startDuo, stopDuo } from './duo'
 import { UserError } from './errors'
@@ -34,7 +34,7 @@ import {
 import { extras, registerExtras } from './extras'
 import { ALLOWED_HOSTS, GOOGLE_HOST, googleOpen, META_HOST, metaOpen } from './net'
 import { officeText } from './office'
-import { refreshPlanUsage, signInPlan } from './plans'
+import { refreshPlanUsage, signInPlan, cancelPlanSignIn } from './plans'
 import { cancelVoiceDownload, downloadVoice, sayVoice, setupVoice, voiceStatus } from './voice'
 import { stopEngine } from './voiceHost'
 import { connectServer, installPlugin, planTools, searchStore, setPlugin } from './plugins'
@@ -138,16 +138,22 @@ export function registerIpc(rendererPrefix: string): void {
 
   handle('plans:signIn', (input: never) => {
     const i = (input ?? {}) as Record<string, unknown>
-    return signInPlan({ provider: i['provider'] === 'openai' ? 'openai' : 'anthropic', name: str(i['name']), id: str(i['id']) || undefined })
+    const provider = str(i['provider'])
+    return signInPlan({
+      provider: provider === 'openai' || isAcp(provider) ? provider : 'anthropic',
+      name: str(i['name']),
+      id: str(i['id']) || undefined,
+      install: i['install'] === true
+    })
   })
+  handle('plans:ready', (provider: never) => !isAcp(str(provider)) || hasProgram(provider))
   handle('plans:submitCode', (code: never) => {
     const c = str(code).trim()
     if (!c || c.length > 2_000 || /\s/.test(c)) throw new UserError('الصق الرمز كما هو من صفحة الدخول.')
-    submitLoginCode(c)
+    if (!submitAcpCode(c)) submitLoginCode(c)
   })
   handle('plans:cancel', () => {
-    cancelSignIn()
-    cancelCodexSignIn()
+    cancelPlanSignIn()
   })
   handle('plans:refreshUsage', async (id: never) => {
     const p = listProfiles().find((x) => x.id === str(id))

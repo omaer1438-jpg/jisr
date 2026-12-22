@@ -100,7 +100,6 @@ test('Gemini و Muse بأسمائهم في الحسابات، وGemini ينضا�
   await page.getByRole('button', { name: 'أضف Gemini (مفتاح من Google)' }).click()
   assert.match(await page.locator('.rights').innerText(), /© 2026 Omar Al Olayan[\s\S]*جميع الحقوق محفوظة/)
   const form = page.locator('.add-form')
-  assert.match(await form.innerText(), /شروط Google تمنع/)
   await form.locator('input[type="password"]').fill('AIzaSyD-good-key-000000000000000000000')
   assert.deepEqual(await contrastFailures(page), [])
   await form.getByRole('button', { name: 'تحقق وأضف' }).click()

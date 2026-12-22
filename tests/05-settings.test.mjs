@@ -228,7 +228,7 @@ test('حذف حساب: بعد التأكيد يختفي هو ومفتاحه، و
   await openSettings()
   await page.getByRole('button', { name: 'حذف ChatGPT · العائلة' }).click()
   const dialog = page.getByRole('dialog')
-  assert.equal(await dialog.locator('#modal-title').textContent(), 'حذف الحساب؟')
+  assert.equal(await dialog.locator('h2').textContent(), 'حذف الحساب؟')
   assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'إلغاء', 'Enter بالغلط ما يحذف')
   await page.keyboard.press('Escape')
   await page.waitForFunction(() => !document.querySelector('.modal'))

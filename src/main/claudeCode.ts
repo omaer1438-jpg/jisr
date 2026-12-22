@@ -132,7 +132,7 @@ function start(id: string, args: string[]): ChildProcessWithoutNullStreams {
   const env: NodeJS.ProcessEnv = {}
   for (const [k, v] of Object.entries(process.env)) {
     // أي مفتاح أو إعداد آخر في البيئة قد يحوّل الحساب عن اشتراكه.
-    if (!/^(claude|anthropic|electron_)/i.test(k)) env[k] = v
+    if (!/^(claude|anthropic|electron_)/i.test(k) && !/(_KEY|APIKEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)/i.test(k)) env[k] = v
   }
   env['CLAUDE_CONFIG_DIR'] = configDir(id)
   env['DISABLE_AUTOUPDATER'] = '1'
@@ -349,14 +349,14 @@ function failure(result: Line, category: string, resetsAt: number, model: string
 }
 
 /** الرسائل كنص واحد: ما سبق، ثم الرسالة التي عليها الرد. */
-export function promptFrom(messages: StreamOptions['messages']): string {
+export function promptFrom(messages: StreamOptions['messages'], self = 'Claude'): string {
   const last = messages[messages.length - 1]?.content ?? ''
   const before = messages.slice(0, -1).filter((m) => m.content !== '[بداية المحادثة]')
   if (before.length === 0) return last
   const past = before
     .map((m) => {
       if (m.role === 'user') return `[المستخدم]\n${m.content}`
-      return m.content.startsWith('[ChatGPT]\n') ? m.content : `[Claude]\n${m.content}`
+      return /^\[(Claude|ChatGPT|Gemini|Muse)\]\n/.test(m.content) ? m.content : `[${self}]\n${m.content}`
     })
     .join('\n\n')
   return `<conversation>\n${past}\n</conversation>\n\nهذه المحادثة حتى الآن. كمّلها بالرد على آخر رسالة من المستخدم:\n\n${last}`
@@ -370,6 +370,8 @@ export interface PlanStreamOptions extends StreamOptions {
   tools?: boolean
   /** الرسالة تبدأ بأمر جسر سريع، وليست أمرًا من إضافة. */
   literal?: boolean
+  /** يقول لك وش يسوي قبل ما يبدأ يكتب. فاضي: خلص. */
+  onStatus?: (text: string) => void
 }
 
 /** نفس واجهة المزوّدين، لكن عبر Claude Code والاشتراك. apiKey هنا هو معرّف الحساب. */

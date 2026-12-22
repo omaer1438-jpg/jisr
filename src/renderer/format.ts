@@ -108,8 +108,9 @@ export function usagePct(p: Profile): { day: number; week: number } {
 
 export function usageText(p: Profile): string {
   const u = usagePct(p)
-  if (p.kind === 'plan') {
-    if (!p.hasKey) return 'يحتاج تسجيل دخول'
+  if (p.kind === 'plan' && !p.hasKey) return 'يحتاج تسجيل دخول'
+  // برنامج Gemini وبرنامج Muse ما يعطون نسبة: نعرض الرموز اللي عدّها جسر.
+  if (p.kind === 'plan' && (p.provider === 'anthropic' || p.provider === 'openai')) {
     if (!p.usage) return 'اشتراك'
     const { session, week } = p.usage
     // ChatGPT قد يعطي نافذة واحدة فقط، فنعرض الموجود.

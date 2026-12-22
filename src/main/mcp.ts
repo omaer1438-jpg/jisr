@@ -99,7 +99,7 @@ function findCommand(command: string): string {
 }
 
 // الأساسيات فقط، مثل مكتبة MCP الرسمية: مفاتيح جهازك الثانية ما توصل للإضافة.
-const ENV = /^(PATH|PATHEXT|HOME|HOMEDRIVE|HOMEPATH|USERPROFILE|USERNAME|USER|LOGNAME|SHELL|TERM|LANG|APPDATA|LOCALAPPDATA|PROGRAMDATA|PROGRAMFILES|PROGRAMFILES\(X86\)|SYSTEMDRIVE|SYSTEMROOT|WINDIR|COMSPEC|TEMP|TMP|PROCESSOR_ARCHITECTURE)$/i
+export const BASIC_ENV = /^(PATH|PATHEXT|HOME|HOMEDRIVE|HOMEPATH|USERPROFILE|USERNAME|USER|LOGNAME|SHELL|TERM|LANG|APPDATA|LOCALAPPDATA|PROGRAMDATA|PROGRAMFILES|PROGRAMFILES\(X86\)|SYSTEMDRIVE|SYSTEMROOT|WINDIR|COMSPEC|TEMP|TMP|PROCESSOR_ARCHITECTURE)$/i
 
 export class McpClient {
   private next = 0
@@ -112,7 +112,7 @@ export class McpClient {
     const file = findCommand(spec.command)
     const batch = /\.(cmd|bat)$/i.test(file)
     const quote = (s: string): string => `"${s.replace(/"/g, '""')}"`
-    const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => ENV.test(k))), ...spec.env }
+    const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => BASIC_ENV.test(k))), ...spec.env }
     const cwd = spec.cwd && existsSync(spec.cwd) ? spec.cwd : undefined
     const child = batch
       ? spawn([file, ...spec.args].map(quote).join(' '), { shell: true, env, cwd, windowsHide: true, stdio: 'pipe' })

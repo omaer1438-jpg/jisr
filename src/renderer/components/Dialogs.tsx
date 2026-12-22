@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Check, Search, X } from 'lucide-react'
 import { attachThread } from '../attach'
-import { api, errorText, useStore, type ThreadSummary } from '../store'
+import { api, errorText, useStore, type Dialog, type ThreadSummary } from '../store'
 import { toolLabel } from '../../shared/rules'
 import type { Approval, ApprovalAnswer, Schedule, SearchHit } from '../../shared/types'
 import { num, profileLabel, providerColor } from '../format'
+import { AddAccount } from './AddAccount'
 
 /* ───────── أساس النافذة المنبثقة ───────── */
 
 function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const panel = useRef<HTMLDivElement>(null)
+  const titleId = useId()
   const close = useRef(onClose)
   close.current = onClose
   // التركيز اللي كان قبل فتح النافذة، يرجع له عند قفلها.
@@ -29,6 +31,8 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
       target?.focus()
     }
     const onKey = (e: KeyboardEvent) => {
+      // مخفية وراء سؤال الموافقة.
+      if (!panel.current?.getClientRects().length) return
       if (e.key === 'Escape') {
         e.preventDefault()
         close.current()
@@ -59,9 +63,9 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
 
   return (
     <div className="modal-backdrop anim-fade" onMouseDown={(e) => e.target === e.currentTarget && close.current()}>
-      <div ref={panel} className={`modal anim-pop${wide ? ' modal-wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div ref={panel} className={`modal anim-pop${wide ? ' modal-wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="modal-head">
-          <h2 id="modal-title">{title}</h2>
+          <h2 id={titleId}>{title}</h2>
           <button className="icon-btn icon-btn-sm2" aria-label="إغلاق" onClick={onClose}>
             <X size={16} strokeWidth={1.75} aria-hidden />
           </button>
@@ -77,11 +81,35 @@ export function Dialogs() {
   const setDialog = useStore((s) => s.setDialog)
   const close = useMemo(() => () => setDialog(null), [setDialog])
   const approval = useStore((s) => s.approvals[0])
-  // الموافقة أولًا: الرد واقف ينتظرها.
-  if (approval) return <ApprovalDialog key={approval.id} a={approval} />
-  if (!dialog) return null
+  // الموافقة أولًا: الرد واقف ينتظرها. والنافذة اللي كانت مفتوحة ترجع بعدها مثل ما هي.
+  return (
+    <>
+      {dialog && (
+        <div hidden={!!approval}>
+          <Current dialog={dialog} close={close} />
+        </div>
+      )}
+      {approval && <ApprovalDialog key={approval.id} a={approval} />}
+    </>
+  )
+}
+
+function Current({ dialog, close }: { dialog: NonNullable<Dialog>; close: () => void }) {
   if (dialog.type === 'search') return <SearchDialog attach={dialog.attach} onClose={close} />
   if (dialog.type === 'merge') return <MergeDialog onClose={close} />
+  if (dialog.type === 'account') {
+    return (
+      <Modal
+        title="إضافة حساب"
+        onClose={() => {
+          void api.plans.cancel()
+          close()
+        }}
+      >
+        <AddAccount onDone={close} />
+      </Modal>
+    )
+  }
   if (dialog.type === 'job') return <JobDialog onClose={close} />
   if (dialog.type === 'text') return <TextDialog {...dialog} onClose={close} />
   return <ConfirmDialog {...dialog} onClose={close} />

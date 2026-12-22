@@ -32,6 +32,7 @@ export type Dialog =
   | null
   | { type: 'search'; attach?: boolean }
   | { type: 'merge' }
+  | { type: 'account' }
   | { type: 'job' }
   | { type: 'text'; title: string; label: string; value: string; confirmLabel: string; multiline?: boolean; max: number; hint?: string; action: (value: string) => Promise<void> }
   | { type: 'confirm'; title: string; body: string; confirmLabel: string; danger?: boolean; action: () => Promise<void>; alt?: { label: string; action: () => Promise<void> }; onCancel?: () => void }
@@ -117,6 +118,8 @@ interface State {
   approvals: Approval[]
   /** ما كتبته ولم ترسله بعد، لكل محادثة: يبقى لو رحت للإعدادات أو لمحادثة ثانية ورجعت. */
   drafts: Record<string, string>
+  /** رد ما بدأ يكتب: وش يسوي الحين. */
+  notes: Record<string, string>
   /** مرفقات الرسالة الجاية، لكل محادثة. */
   attachments: Record<string, Attachment[]>
   /** كم مرفق ينقرأ الحين. */
@@ -224,6 +227,7 @@ export const useStore = create<State>((set, get) => ({
   toasts: [],
   approvals: [],
   drafts: {},
+  notes: {},
   attachments: {},
   attaching: 0,
   canvas: null,
@@ -541,6 +545,8 @@ function handleEvent(e: JisrEvent, set: Set, get: () => State): void {
       set({ detail: { ...d, messages } })
       return
     }
+    case 'status':
+      return set((s) => ({ notes: { ...s.notes, [e.id]: e.text } }))
     case 'busy':
       set((s) => ({ busy: { ...s.busy, [e.threadId]: e.busy } }))
       return

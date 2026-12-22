@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { stopAll } from './chat'
 import { stopClaudeCode } from './claudeCode'
+import { stopAcp } from './acp'
 import { stopCodex } from './codex'
 import { closeDatabase, openDatabase } from './db'
 import { scanDownloads, watchDownloads } from './importers'
@@ -127,6 +128,7 @@ if (!app.requestSingleInstanceLock()) {
     stopAll()
     stopClaudeCode()
     stopCodex()
+    stopAcp()
     stopExtras()
     stopScheduler()
     watchDownloads(false)

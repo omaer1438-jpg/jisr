@@ -4,6 +4,7 @@ import { api, errorText, useStore, type SettingsTab } from '../store'
 import type { Job, Profile, Provider, Settings } from '../../shared/types'
 import { canTakeOver } from '../../shared/rules'
 import { grouped, profileLabel, providerColor, providerName } from '../format'
+import { AddProfile } from './AddAccount'
 import { AddPlan, PlanDetails } from './PlanAccounts'
 import { ExtrasList } from './Extras'
 import { GithubCard } from './Github'
@@ -27,6 +28,8 @@ export function SettingsView() {
   const hosts = useStore((s) => s.hosts)
   const claudePlan = useStore((s) => s.profiles.some((p) => p.kind === 'plan' && p.provider === 'anthropic'))
   const gptPlan = useStore((s) => s.profiles.some((p) => p.kind === 'plan' && p.provider === 'openai'))
+  const geminiPlan = useStore((s) => s.profiles.some((p) => p.kind === 'plan' && p.provider === 'google'))
+  const musePlan = useStore((s) => s.profiles.some((p) => p.kind === 'plan' && p.provider === 'meta'))
 
   return (
     <div className="settings">
@@ -50,7 +53,7 @@ export function SettingsView() {
             الردود من حساباتك في Claude وChatGPT، والمحادثات والمفاتيح محفوظة على جهازك.{' '}
             {hosts.length > 0
               ? 'الاتصال الخارجي الوحيد هو للمزوّدات التي أضفتها:'
-              : claudePlan || gptPlan
+              : claudePlan || gptPlan || geminiPlan || musePlan
                 ? ''
                 : 'لا يوجد أي اتصال خارجي حتى تضيف حسابًا.'}
           </p>
@@ -63,6 +66,8 @@ export function SettingsView() {
           )}
           {claudePlan && <p>اشتراكات Claude يتصل بها برنامج Claude Code نفسه بخوادم Anthropic.</p>}
           {gptPlan && <p>اشتراك ChatGPT يتصل به برنامج Codex نفسه بخوادم OpenAI.</p>}
+          {geminiPlan && <p>حساب Gemini يتصل به برنامج Antigravity نفسه بخوادم Google.</p>}
+          {musePlan && <p>حساب Muse يتصل به برنامج Muse Code نفسه بخوادم Meta.</p>}
         </div>
         <p className="rights">
           جسر © 2026 <bdi>{OWNER}</bdi>
@@ -133,6 +138,8 @@ function AccountsSection() {
         ))}
         <AddPlan provider="anthropic" />
         <AddPlan provider="openai" />
+        <AddPlan provider="google" />
+        <AddPlan provider="meta" />
         <AddProfile first={profiles.length === 0} />
       </Card>
 
@@ -198,7 +205,7 @@ function ProfileRow({ p }: { p: Profile }) {
             ))}
           </select>
         </label>
-        {(p.kind === 'api' || p.provider === 'openai') && (
+        {(p.kind === 'api' || p.provider !== 'anthropic') && (
         <button
           className="icon-btn icon-btn-sm2"
           aria-label={`تحديث قائمة النماذج لـ ${profileLabel(p)}`}
@@ -277,125 +284,6 @@ function ProfileRow({ p }: { p: Profile }) {
       </div>
       )}
     </div>
-  )
-}
-
-const KEY_PAGES: Record<Provider, string> = {
-  anthropic: 'https://console.anthropic.com/settings/keys',
-  openai: 'https://platform.openai.com/api-keys',
-  google: 'https://aistudio.google.com/apikey',
-  meta: 'https://dev.meta.ai/'
-}
-
-/** اللي ينربط بمفتاح بس يطلع باسمه، عشان ما يضيع داخل القائمة. */
-const BY_KEY: [Provider, string][] = [
-  ['google', 'أضف Gemini (مفتاح من Google)'],
-  ['meta', 'أضف Muse (مفتاح من Meta)']
-]
-
-function AddProfile({ first }: { first: boolean }) {
-  const [open, setOpen] = useState(first)
-  const [provider, setProvider] = useState<Provider>('anthropic')
-  const [name, setName] = useState('')
-  const [key, setKey] = useState('')
-  const [working, setWorking] = useState(false)
-  const toast = useStore((s) => s.toast)
-  const refreshProfiles = useStore((s) => s.refreshProfiles)
-
-  useEffect(() => setOpen((o) => o || first), [first])
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    setWorking(true)
-    try {
-      const p = await api.profiles.add({ provider, name, apiKey: key })
-      setKey('')
-      setName('')
-      setOpen(false)
-      await refreshProfiles()
-      toast(`أضفت ${profileLabel(p)}. النموذج: ${p.model}`)
-    } catch (err) {
-      toast(errorText(err), 'error')
-    }
-    setWorking(false)
-  }
-
-  if (!open) {
-    return (
-      <>
-        {BY_KEY.map(([id, label]) => (
-          <button
-            key={id}
-            className="add-row"
-            onClick={() => {
-              setProvider(id)
-              setName((n) => n || 'شخصي')
-              setOpen(true)
-            }}
-          >
-            <span className="add-dot" aria-hidden="true">
-              <span className="dot dot-8" style={{ background: providerColor[id] }} />
-            </span>
-            {label}
-          </button>
-        ))}
-        <button className="add-row" onClick={() => setOpen(true)}>
-          <Plus size={16} strokeWidth={1.75} aria-hidden />
-          إضافة حساب بمفتاح API
-        </button>
-      </>
-    )
-  }
-
-  return (
-    <form className="add-form" onSubmit={submit} autoComplete="off">
-      <div className="form-grid">
-        <label className="form-row">
-          <span>المزوّد</span>
-          <select className="select" value={provider} onChange={(e) => setProvider(e.target.value as Provider)}>
-            <option value="anthropic">Claude (Anthropic)</option>
-            <option value="openai">ChatGPT (OpenAI)</option>
-            <option value="google">Gemini (Google)</option>
-            <option value="meta">Muse (Meta)</option>
-          </select>
-        </label>
-        <label className="form-row">
-          <span>اسم الحساب</span>
-          <input className="field" maxLength={40} placeholder="العمل، شخصي…" value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-      </div>
-      <label className="form-row">
-        <span>مفتاح API</span>
-        <input
-          className="field field-mono"
-          type="password"
-          dir="ltr"
-          spellCheck={false}
-          autoComplete="off"
-          placeholder={provider === 'anthropic' ? 'sk-ant-…' : provider === 'google' ? 'AIza…' : provider === 'meta' ? 'LLM_…' : 'sk-…'}
-          value={key}
-          onChange={(e) => setKey(e.target.value)}
-        />
-      </label>
-      <p className="form-hint">
-        يتحقق جسر من المفتاح بطلب قائمة النماذج فقط، ثم يحفظه مشفّرًا في سلسلة مفاتيح Windows. لا يظهر مرة ثانية ولا يُرسل إلا لـ{' '}
-        {providerName[provider]}. مفاتيح API تُحاسب حسب الاستخدام، منفصلة عن اشتراك Pro أو Plus.{' '}
-        <button type="button" className="link-btn" onClick={() => void api.openExternal(KEY_PAGES[provider])}>
-          من أين أجيب المفتاح؟
-        </button>
-        {provider === 'google' && ' اشتراك Gemini نفسه ما ينربط: شروط Google تمنع استخدامه في برامج ثانية، وممكن يوقف حسابك.'}
-      </p>
-      <div className="modal-actions">
-        <button type="submit" className="btn btn-primary" disabled={working || !key.trim() || !name.trim()}>
-          {working ? 'أتحقق…' : 'تحقق وأضف'}
-        </button>
-        {!first && (
-          <button type="button" className="btn" onClick={() => setOpen(false)}>
-            إلغاء
-          </button>
-        )}
-      </div>
-    </form>
   )
 }
 

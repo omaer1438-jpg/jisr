@@ -87,7 +87,7 @@ export interface Profile {
   id: string
   name: string
   provider: Provider
-  /** api: بمفتاح. plan: اشتراك Claude عبر Claude Code، أو اشتراك ChatGPT عبر Codex. */
+  /** api: بمفتاح. plan: بتسجيل الدخول عبر البرنامج الرسمي: Claude Code، أو Codex، أو Antigravity لـ Gemini، أو Muse Code. */
   kind: 'api' | 'plan'
   /** لحساب الاشتراك: الإيميل، ونوع الاشتراك، والاستخدام. */
   email: string | null
@@ -360,6 +360,8 @@ export type JisrEvent =
   | { type: 'extras'; extras: Extras }
   | { type: 'message'; message: Message }
   | { type: 'delta'; id: string; threadId: string; text: string }
+  /** قبل ما يبدأ الرد: «يجهّز Muse…». فاضي: خلص. */
+  | { type: 'status'; id: string; text: string }
   | { type: 'busy'; threadId: string; busy: boolean }
   | { type: 'run'; run: Run }
   | { type: 'threads' }
@@ -368,7 +370,8 @@ export type JisrEvent =
   | { type: 'cut'; threadId: string; seq: number }
   | { type: 'profiles' }
   | { type: 'jobs' }
-  | { type: 'planLogin'; url?: string; hint?: string }
+  /** code: رمز لازم يطابق اللي في صفحة الدخول. progress: يجهّز البرنامج الرسمي. */
+  | { type: 'planLogin'; url?: string; hint?: string; code?: string; progress?: string }
   | { type: 'toast'; text: string; tone: 'info' | 'error' }
 
 export interface AddProfileInput {
@@ -420,7 +423,9 @@ export interface JisrApi {
   }
   plans: {
     /** يفتح صفحة الدخول الرسمية في المتصفح، ويرجع بعد ما تنتهي. id: دخول حساب موجود من جديد. */
-    signIn(input: { provider?: Provider; name?: string; id?: string }): Promise<Profile>
+    signIn(input: { provider?: Provider; name?: string; id?: string; install?: boolean }): Promise<Profile>
+    /** البرنامج الرسمي لـ Gemini أو Muse على الجهاز؟ بدونه: install يثبّته أول. */
+    ready(provider: Provider): Promise<boolean>
     submitCode(code: string): Promise<void>
     cancel(): Promise<void>
     refreshUsage(id: string): Promise<void>

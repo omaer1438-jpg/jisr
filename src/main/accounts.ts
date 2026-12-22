@@ -4,6 +4,7 @@ import type { AddProfileInput, ModelInfo, Profile, ProfilePatch, Provider, Route
 import { forgetAllowed } from './approvals'
 import { forgetCodexApps } from './codexApps'
 import { claudeModels, claudeVersion, forgetAccount, PLAN_ALIAS, PLAN_MODELS } from './claudeCode'
+import { acpModels, forgetAcp, isAcp } from './acp'
 import { codexModels, forgetCodex } from './codex'
 import { UserError, ProviderStop } from './errors'
 import { allowGoogleChat, allowMetaChat } from './net'
@@ -30,10 +31,10 @@ const KEY_HINT: Record<Provider, string> = {
   meta: 'هذا لا يبدو مفتاح Muse. مفاتيح Meta تبدأ بـ LLM_'
 }
 
-/** عنوان Gemini يفتح بس وأنت حاط حساب Gemini. */
+/** عنوان Gemini يفتح بس وأنت حاط مفتاح Gemini. بتسجيل الدخول برنامج Google نفسه يتصل، مو جسر. */
 export const syncGoogleChat = (): void => {
-  allowGoogleChat(listProfiles().some((p) => p.provider === 'google'))
-  allowMetaChat(listProfiles().some((p) => p.provider === 'meta'))
+  allowGoogleChat(listProfiles().some((p) => p.kind === 'api' && p.provider === 'google'))
+  allowMetaChat(listProfiles().some((p) => p.kind === 'api' && p.provider === 'meta'))
 }
 
 function asUserError(e: unknown): Error {
@@ -159,9 +160,9 @@ function current(id: string): Profile {
 export async function refreshModels(id: string): Promise<Profile> {
   const p = getProfile(id)
   if (!p) throw new UserError('الحساب غير موجود.')
-  if (p.kind === 'plan' && p.provider === 'openai') {
+  if (p.kind === 'plan' && p.provider !== 'anthropic') {
     if (!p.hasKey) throw new UserError('سجّل دخول هذا الحساب أولًا.')
-    const { models, first } = await codexModels(id)
+    const { models, first } = await (isAcp(p.provider) ? acpModels(p.provider, id) : codexModels(id))
     const now = current(id)
     const list = keepCustom(now, models)
     updateProfileRow(id, list.some((m) => m.id === now.model) ? { models: list } : { models: list, model: first })
@@ -200,7 +201,7 @@ export async function removeProfile(id: string): Promise<void> {
   if (p.kind === 'plan') {
     forgetAllowed(id)
     forgetCodexApps(id)
-    await (p.provider === 'openai' ? forgetCodex(id) : forgetAccount(id))
+    await (isAcp(p.provider) ? forgetAcp(p.provider, id) : p.provider === 'openai' ? forgetCodex(id) : forgetAccount(id))
   } else removeKey(id)
   syncGoogleChat()
 }

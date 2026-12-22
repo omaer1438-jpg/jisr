@@ -569,12 +569,16 @@ function Accounts() {
   const activeProfileId = useStore((s) => s.settings?.activeProfileId ?? null)
   const setActiveProfile = useStore((s) => s.setActiveProfile)
   const setView = useStore((s) => s.setView)
+  const setDialog = useStore((s) => s.setDialog)
 
   return (
     <section className="accounts" aria-label="الحسابات">
       <div className="section-label">
         <span>الحسابات</span>
-        {profiles.length > 0 && <span>{profiles.some((p) => p.kind === 'plan') ? 'الخارجية أسبوع' : 'الخارجية أسبوع · الداخلية يوم'}</span>}
+        {profiles.length > 0 && <span className="accounts-key">{profiles.some((p) => p.kind === 'plan') ? 'الخارجية أسبوع' : 'الخارجية أسبوع · الداخلية يوم'}</span>}
+        <button className="icon-btn icon-btn-sm" aria-label="إضافة حساب" title="إضافة حساب" onClick={() => setDialog({ type: 'account' })}>
+          <Plus size={16} strokeWidth={1.75} aria-hidden />
+        </button>
       </div>
       {profiles.length === 0 && (
         <button className="account-empty" onClick={() => setView('settings', 'accounts')}>

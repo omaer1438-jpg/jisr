@@ -4,15 +4,64 @@ import { api, errorText, useStore } from '../store'
 import type { PlanLimit, Profile, Provider } from '../../shared/types'
 import { limitWord, pct, planName, profileLabel, providerColor, readAt, resetText, shownPct, windowName } from '../format'
 
-// حسابات الاشتراك (Claude و ChatGPT): الربط، والاستخدام، وتسجيل الدخول من جديد.
+// الحسابات بتسجيل الدخول: الربط، والاستخدام، والدخول من جديد. كل واحد عبر برنامجه الرسمي.
+
+interface Words {
+  /** زر الربط في الإعدادات. */
+  link: string
+  /** قبل الدخول: كيف ينحسب، ووش يشغّل جسر. */
+  about: string
+  /** والصفحة مفتوحة في المتصفح. */
+  page: string
+  /** الصفحة تعطيك رمزًا تلصقه: نص الخانة. */
+  code?: string
+  /** البرنامج الرسمي اللي يثبّته جسر إذا ناقص. */
+  program?: string
+  usage: boolean
+}
+
+const WORDS: Record<Provider, Words> = {
+  anthropic: {
+    link: 'اربط اشتراك Claude (Pro أو Max)',
+    about: 'بدون مفتاح وبدون تكلفة زيادة: الردود تنحسب من حدود اشتراكك. جسر يشغّل برنامج Claude Code الأصلي على جهازك، وتسجّل دخولك في صفحة Anthropic الرسمية.',
+    page: 'صفحة الدخول من Anthropic نفسها، وجسر ما يشوف كلمة السر. تأكد أن المتصفح داخل بالحساب الذي تريد ربطه. لربط حساب ثانٍ: بدّل الحساب في claude.ai أولًا، أو انسخ الرابط وافتحه في نافذة خاصة.',
+    code: 'إذا أعطتك الصفحة رمزًا، الصقه هنا',
+    usage: true
+  },
+  openai: {
+    link: 'اربط اشتراك ChatGPT (Plus أو Pro)',
+    about: 'بدون مفتاح وبدون تكلفة زيادة: الردود تنحسب من حد Codex في اشتراكك. جسر يشغّل برنامج Codex الأصلي على جهازك، وتسجّل دخولك في صفحة OpenAI الرسمية.',
+    page: 'صفحة الدخول من OpenAI نفسها، وجسر ما يشوف كلمة السر. ادخل بحساب ChatGPT اللي فيه اشتراكك ووافق، ثم ارجع هنا. مكتوب فيها Codex لأنه البرنامج الرسمي اللي يربط الاشتراك.',
+    usage: true
+  },
+  google: {
+    link: 'اربط حساب Gemini (بحساب Google)',
+    about:
+      'بدون مفتاح: تسجّل دخولك بحساب Google، والردود تنحسب من حد حسابك في Antigravity. لازم يكون عمرك ١٨ أو أكثر. Google ممكن تراجع محادثاتك لتحسين خدمتها إلا إذا وقّفتها من إعدادات حسابك. ينربط حساب واحد بهذه الطريقة، والباقي بمفتاح.',
+    page: 'صفحة الدخول من Google نفسها، وجسر ما يشوف كلمة السر. مكتوب فيها Antigravity لأنه برنامج Google الرسمي اللي يربط الحساب. بعد ما توافق تعطيك رمزًا: انسخه والصقه هنا.',
+    code: 'الرمز من صفحة Google',
+    program: 'Antigravity من Google (حوالي ٣٢٠ م.ب)',
+    usage: false
+  },
+  meta: {
+    link: 'اربط حساب Muse (بحساب Meta)',
+    about:
+      'بدون مفتاح: تسجّل دخولك بحساب Meta، والردود تنحسب من اشتراكك في Muse Code. يحتاج اشتراكًا مدفوعًا من Meta، وما لقيت تأكيدًا أنه متاح في السعودية. يرد على المحادثة، وما يستخدم أدوات جسر (الملفات والسبورة). بالمفتاح يستخدمها.',
+    page: 'صفحة الدخول من Meta نفسها، وجسر ما يشوف كلمة السر. مكتوب فيها Muse Code لأنه برنامج Meta الرسمي. وافق فيها ثم ارجع هنا.',
+    program: 'Muse Code من Meta (حوالي ٤١٠ م.ب)',
+    usage: false
+  }
+}
 
 const ICON = { size: 16, strokeWidth: 1.75, 'aria-hidden': true } as const
 
 /** نافذة تسجيل الدخول مفتوحة في المتصفح: الرابط، والرمز إذا طلبته الصفحة. */
 function Waiting({ provider, onCancel }: { provider: Provider; onCancel: () => void }) {
-  const gpt = provider === 'openai'
+  const words = WORDS[provider]
   const toast = useStore((s) => s.toast)
   const [url, setUrl] = useState('')
+  const [match, setMatch] = useState('')
+  const [progress, setProgress] = useState('')
   const [hint, setHint] = useState('')
   const [code, setCode] = useState('')
 
@@ -22,6 +71,8 @@ function Waiting({ provider, onCancel }: { provider: Provider; onCancel: () => v
         if (e.type !== 'planLogin') return
         if (e.url) setUrl(e.url)
         if (e.hint) setHint(e.hint)
+        if (e.code) setMatch(e.code)
+        if (e.progress !== undefined) setProgress(e.progress)
       }),
     []
   )
@@ -37,27 +88,36 @@ function Waiting({ provider, onCancel }: { provider: Provider; onCancel: () => v
     }
   }
 
+  if (progress) {
+    return (
+      <div className="plan-wait">
+        <p role="status" className="plan-wait-title">
+          {progress}
+        </p>
+        <div className="modal-actions">
+          <button type="button" className="btn" onClick={onCancel}>
+            إلغاء
+          </button>
+        </div>
+      </div>
+    )
+  }
   return (
     <form className="plan-wait" onSubmit={sendCode}>
       <p role="status" className="plan-wait-title">
         أنتظرك تسجّل الدخول في المتصفح…
       </p>
-      {gpt ? (
-        <p className="form-hint">
-          صفحة الدخول من OpenAI نفسها، وجسر ما يشوف كلمة السر. ادخل بحساب ChatGPT اللي فيه اشتراكك ووافق، ثم ارجع هنا. مكتوب فيها Codex لأنه
-          البرنامج الرسمي اللي يربط الاشتراك.
+      <p className="form-hint">{words.page}</p>
+      {match && (
+        <p className="plan-match">
+          تأكد أن الرمز في الصفحة هو <bdi dir="ltr">{match}</bdi>
         </p>
-      ) : (
-        <>
-          <p className="form-hint">
-            صفحة الدخول من Anthropic نفسها، وجسر ما يشوف كلمة السر. تأكد أن المتصفح داخل بالحساب الذي تريد ربطه. لربط حساب ثانٍ: بدّل الحساب
-            في claude.ai أولًا، أو انسخ الرابط وافتحه في نافذة خاصة.
-          </p>
-          <label className="form-row">
-            <span>إذا أعطتك الصفحة رمزًا، الصقه هنا</span>
-            <input className="field field-mono" dir="ltr" spellCheck={false} autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} />
-          </label>
-        </>
+      )}
+      {words.code && (
+        <label className="form-row">
+          <span>{words.code}</span>
+          <input className="field field-mono" dir="ltr" spellCheck={false} autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} />
+        </label>
       )}
       {hint && (
         <p role="alert" className="plan-hint">
@@ -65,7 +125,7 @@ function Waiting({ provider, onCancel }: { provider: Provider; onCancel: () => v
         </p>
       )}
       <div className="modal-actions">
-        {!gpt && (
+        {words.code && (
           <button type="submit" className="btn btn-primary" disabled={!code.trim()}>
             أرسل الرمز
           </button>
@@ -95,7 +155,7 @@ function Waiting({ provider, onCancel }: { provider: Provider; onCancel: () => v
 }
 
 /** يشغّل تسجيل الدخول ويرجع true إذا اكتمل. */
-type SignIn = { provider?: Provider; name?: string; id?: string }
+type SignIn = { provider?: Provider; name?: string; id?: string; install?: boolean }
 function useSignIn(): { waiting: boolean; signIn: (input: SignIn) => Promise<boolean> } {
   const [waiting, setWaiting] = useState(false)
   const toast = useStore((s) => s.toast)
@@ -117,17 +177,23 @@ function useSignIn(): { waiting: boolean; signIn: (input: SignIn) => Promise<boo
   return { waiting, signIn }
 }
 
-export function AddPlan({ provider }: { provider: Provider }) {
-  const gpt = provider === 'openai'
-  const [open, setOpen] = useState(false)
-  const [name, setName] = useState('')
+/** start: مفتوح مباشرة باسم جاهز، من نافذة «إضافة حساب». */
+export function AddPlan({ provider, start, onClose }: { provider: Provider; start?: string; onClose?: () => void }) {
+  const words = WORDS[provider]
+  const [open, setOpen] = useState(start !== undefined)
+  const [ready, setReady] = useState(!words.program)
+  const [name, setName] = useState(start ?? '')
   const { waiting, signIn } = useSignIn()
+
+  useEffect(() => {
+    if (open && !waiting && words.program) void api.plans.ready(provider).then(setReady, () => undefined)
+  }, [open, waiting, provider, words.program])
 
   if (!open) {
     return (
       <button className="add-row" onClick={() => setOpen(true)}>
         <Link2 {...ICON} />
-        {gpt ? 'اربط اشتراك ChatGPT (Plus أو Pro)' : 'اربط اشتراك Claude (Pro أو Max)'}
+        {words.link}
       </button>
     )
   }
@@ -144,7 +210,8 @@ export function AddPlan({ provider }: { provider: Provider }) {
       autoComplete="off"
       onSubmit={async (e) => {
         e.preventDefault()
-        if (await signIn({ provider, name })) {
+        if (await signIn({ provider, name, install: !ready })) {
+          if (onClose) return onClose()
           setName('')
           setOpen(false)
         }
@@ -152,18 +219,16 @@ export function AddPlan({ provider }: { provider: Provider }) {
     >
       <label className="form-row">
         <span>اسم الحساب</span>
-        <input className="field" autoFocus maxLength={40} placeholder={gpt ? 'شخصي، العمل…' : 'الأول، الثاني…'} value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="field" autoFocus maxLength={40} placeholder={provider === 'anthropic' ? 'الأول، الثاني…' : 'شخصي، العمل…'} value={name} onChange={(e) => setName(e.target.value)} />
       </label>
-      <p className="form-hint">
-        بدون مفتاح وبدون تكلفة زيادة: الردود تنحسب من {gpt ? 'حد Codex في اشتراكك' : 'حدود اشتراكك'}. جسر يشغّل برنامج{' '}
-        {gpt ? 'Codex' : 'Claude Code'} الأصلي على جهازك، وتسجّل دخولك في صفحة {gpt ? 'OpenAI' : 'Anthropic'} الرسمية.
-      </p>
+      <p className="form-hint">{words.about}</p>
+      {!ready && <p className="form-hint">أول مرة بس: جسر ينزّل ويثبّت البرنامج الرسمي {words.program}، ثم يفتح لك صفحة الدخول.</p>}
       <div className="modal-actions">
         <button type="submit" className="btn btn-primary" disabled={!name.trim()}>
           <LogIn {...ICON} />
-          سجّل الدخول
+          {ready ? 'سجّل الدخول' : 'ثبّت البرنامج وسجّل الدخول'}
         </button>
-        <button type="button" className="btn" onClick={() => setOpen(false)}>
+        <button type="button" className="btn" onClick={() => (onClose ? onClose() : setOpen(false))}>
           إلغاء
         </button>
       </div>
@@ -198,20 +263,26 @@ function Meter({ label, limit, p }: { label: string; limit: PlanLimit | null; p:
 /** تحت اسم الحساب: الإيميل، والاستخدام، وزر الدخول إذا انتهى. */
 export function PlanDetails({ p }: { p: Profile }) {
   const { waiting, signIn } = useSignIn()
+  const [ready, setReady] = useState(true)
+  useEffect(() => {
+    if (!p.hasKey && !waiting) void api.plans.ready(p.provider).then(setReady, () => undefined)
+  }, [p.hasKey, p.provider, waiting])
   const [reading, setReading] = useState(false)
   const toast = useStore((s) => s.toast)
   const label = profileLabel(p)
 
   if (waiting) return <Waiting provider={p.provider} onCancel={() => void api.plans.cancel()} />
   // ChatGPT قد يعطي نافذة واحدة فقط: لا نعرض الثانية «غير معروف».
+  const { usage } = WORDS[p.provider]
   const show = (l: PlanLimit | null | undefined): boolean => p.provider === 'anthropic' || !p.usage || !!l
   return (
     <div className="plan-details">
       <div className="plan-who">
-        <bdi dir="ltr">{p.email}</bdi>
+        {p.email ? <bdi dir="ltr">{p.email}</bdi> : <span>بتسجيل الدخول</span>}
         {p.plan && <span className="badge">{planName(p.plan)}</span>}
         {p.hasKey && p.usage && <span className="muted-text">آخر قراءة {readAt(p.usage.at)}</span>}
-        <button
+        {!usage && p.hasKey && <span className="muted-text">نسبة الاستخدام ما يعطيها البرنامج، تشوفها في حسابك</span>}
+        {usage && <button
           className="icon-btn icon-btn-sm2"
           aria-label={`تحديث استخدام ${label}`}
           title="تحديث الاستخدام"
@@ -227,16 +298,16 @@ export function PlanDetails({ p }: { p: Profile }) {
           }}
         >
           <RefreshCw size={14} strokeWidth={1.75} aria-hidden />
-        </button>
+        </button>}
       </div>
-      {p.hasKey ? (
+      {p.hasKey ? usage && (
         <div className="meters">
           {show(p.usage?.session) && <Meter label={`نافذة ${windowName(p.usage?.session, '٥ ساعات')}`} limit={p.usage?.session ?? null} p={p} />}
           {show(p.usage?.week) && <Meter label={windowName(p.usage?.week, 'الأسبوع')} limit={p.usage?.week ?? null} p={p} />}
         </div>
       ) : (
-        <button className="btn btn-sm btn-primary plan-again" onClick={() => void signIn({ id: p.id })}>
-          سجّل الدخول من جديد
+        <button className="btn btn-sm btn-primary plan-again" onClick={() => void signIn({ id: p.id, install: !ready })}>
+          {ready ? 'سجّل الدخول من جديد' : `ثبّت ${WORDS[p.provider].program ?? 'البرنامج'} وسجّل الدخول`}
         </button>
       )}
     </div>

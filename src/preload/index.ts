@@ -26,6 +26,7 @@ const api: JisrApi = {
   },
   plans: {
     signIn: (input) => call('plans:signIn', input),
+    ready: (provider) => call('plans:ready', provider),
     submitCode: (code) => call('plans:submitCode', code),
     cancel: () => call('plans:cancel'),
     refreshUsage: (id) => call('plans:refreshUsage', id)

@@ -121,6 +121,36 @@ function listen(): Promise<Server> {
   return server
 }
 
+export interface Gate {
+  url: string
+  /** رد جديد في نفس الجلسة: أدواته ومكان الكتابة. */
+  set(run: GateRun): void
+  /** خلص الرد: الرابط باقي للجلسة، وأي طلب بدون رد جاري ينرفض. */
+  rest(): void
+  close(): void
+}
+type GateRun = Omit<Run, 'end' | 'approve'>
+
+/** رابط لجلسة كاملة (برنامج يتذكر المحادثة ويبقى شغالًا)، بدل رابط لكل رد. */
+export async function openGate(first: GateRun): Promise<Gate> {
+  const { port } = (await listen()).address() as AddressInfo
+  const token = randomBytes(24).toString('hex')
+  const run: Run = { ...first, approve: false, end: new AbortController() }
+  runs.set(token, run)
+  return {
+    url: `http://127.0.0.1:${port}/mcp/${token}`,
+    set: (now) => void Object.assign(run, now),
+    rest: () => {
+      const specs = run.toolbox?.specs ?? []
+      run.toolbox = { specs, call: async () => ({ text: 'This reply has ended.', error: true }) }
+    },
+    close: () => {
+      runs.delete(token)
+      run.end.abort()
+    }
+  }
+}
+
 /** يكتب ملف الربط لرد واحد: الموافقات، وأدوات جسر. close: ينهي الرابط ويرفض أي سؤال معلّق. */
 export async function openApprovals(run: Omit<Run, 'end'>, file: string): Promise<{ tool: string; close: () => void }> {
   const { port } = (await listen()).address() as AddressInfo

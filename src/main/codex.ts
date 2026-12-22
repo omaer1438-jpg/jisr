@@ -125,7 +125,7 @@ async function open(id: string, apps: boolean): Promise<Server> {
   const env: NodeJS.ProcessEnv = {}
   for (const [k, v] of Object.entries(process.env)) {
     // أي مفتاح أو إعداد آخر في البيئة قد يحوّل الحساب عن اشتراكه.
-    if (!/^(codex|openai|chatgpt|electron_)/i.test(k)) env[k] = v
+    if (!/^(codex|openai|chatgpt|electron_)/i.test(k) && !/(_KEY|APIKEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)/i.test(k)) env[k] = v
   }
   env['CODEX_HOME'] = home
   if (program.node) env['ELECTRON_RUN_AS_NODE'] = '1'

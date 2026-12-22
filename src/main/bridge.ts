@@ -152,8 +152,9 @@ export async function renewBridge(): Promise<void> {
 /**
  * اللي يقدر Claude Code يسألهم: ChatGPT، والحسابات بمفتاح. اشتراكات Claude الثانية لا،
  * لأن Claude Code نفسه على اشتراك Claude، وسؤال اشتراك ثانٍ التفاف على حده.
+ * و Gemini و Muse بتسجيل الدخول لا: شروطهم تمنع استخدام الدخول كبوابة لبرنامج ثانٍ.
  */
-const answerers = (): Profile[] => listProfiles().filter((p) => p.hasKey && !(p.kind === 'plan' && p.provider === 'anthropic'))
+const answerers = (): Profile[] => listProfiles().filter((p) => p.hasKey && !(p.kind === 'plan' && p.provider !== 'openai'))
 const label = (p: Profile): string => `${providerName[p.provider]}: ${p.name}`
 
 const str = (description: string): object => ({ type: 'string', description })

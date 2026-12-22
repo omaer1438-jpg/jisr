@@ -2066,6 +2066,15 @@ textarea.field {
   font-weight: 500;
 }
 
+.plan-match {
+  margin: 0;
+}
+
+.plan-match bdi {
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 500;
+}
+
 .plan-hint {
   margin: 0;
   font-size: var(--t-13);
@@ -3807,4 +3816,53 @@ textarea.field {
   text-align: center;
   font-size: var(--t-12);
   color: var(--text-muted);
+}
+
+/* إضافة حساب */
+
+.accounts-key {
+  margin-inline-start: auto;
+}
+
+.account-choices,
+.account-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-8);
+}
+
+.account-step {
+  align-items: flex-start;
+}
+
+.account-step .add-form {
+  width: 100%;
+  padding: var(--s-8) 0;
+}
+
+.account-choice {
+  width: 100%;
+  padding: 14px var(--s-16);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  display: flex;
+  align-items: center;
+  gap: var(--s-12);
+  text-align: start;
+}
+
+.account-choice:hover {
+  background: var(--raised);
+}
+
+.account-choice-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.account-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-4);
 }

@@ -192,7 +192,8 @@ export async function generate(o: ReplyOptions): Promise<Outcome> {
     // الاشتراك: برنامجه (Claude Code أو Codex) يتذكر جلسته، فنرسل الجديد فقط بدل المحادثة كاملة كل مرة.
     // الجلسة تُحفظ بعد نجاح الرد فقط: أي فشل أو إيقاف تبدأ بعده جلسة جديدة بالمحادثة كاملة.
     const keeps = plan && !o.turns
-    const abilities = { threadId: o.threadId, tools: profile.tools, literal: !!o.command }
+    const onStatus = (note: string): void => emit({ type: 'status', id: msg.id, text: note })
+    const abilities = { threadId: o.threadId, tools: profile.tools, literal: !!o.command, onStatus }
     const known = keeps ? getPlanSession(o.threadId, profile.id) : null
     let session = known?.id ?? uuid()
     let result: StreamResult | null = null

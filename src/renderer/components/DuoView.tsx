@@ -8,6 +8,7 @@ import { api, useStore, type Message, type Profile, type Run } from '../store'
 import { effortName, num, profileLabel, providerColor, providerName, tokens } from '../format'
 import { Markdown } from './Markdown'
 import { UserText } from './RichText'
+import { Writing } from './Writing'
 
 // شغل الفريق جولة بجولة. الوكلاء نفسهم تحددهم من اللوحة على اليسار (Agents).
 
@@ -191,7 +192,7 @@ function DuoCard({ m, profiles }: { m: Message; profiles: Profile[] }) {
         {m.handoffFrom && ` · أكمل مكان ${from ? providerName[from.provider] : 'الحساب'}`}
       </div>
       {m.status === 'streaming' && !m.content ? (
-        <span className="pulse">يكتب…</span>
+        <Writing id={m.id} />
       ) : (
         <>
           <Markdown text={m.content} live={m.status === 'streaming'} id={m.id} />

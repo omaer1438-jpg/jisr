@@ -8,6 +8,7 @@ import { UserText } from './RichText'
 import { Markdown } from './Markdown'
 import { Wordmark } from './Logo'
 import { DuoView } from './DuoView'
+import { Writing } from './Writing'
 
 /** لوحة المحادثة: عمود في الوسط أقصاه 720px. */
 export function Pane() {
@@ -220,7 +221,7 @@ const Reply = memo(function Reply({ m, delay, isLast }: { m: Message; delay: str
       ) : (
         <div className="reply-body">
           {m.status === 'streaming' && !m.content ? (
-            <span className="pulse">يكتب…</span>
+            <Writing id={m.id} />
           ) : (
             <>
               <Markdown text={m.content} live={m.status === 'streaming'} id={m.id} />
