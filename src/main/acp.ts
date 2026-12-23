@@ -686,6 +686,20 @@ const describeTools = (o: PlanStreamOptions): string =>
         .join('\n')}`
     : ''
 
+/** ما عاد لها حاجة: خلص الفريق، أو انحذفت المحادثة. */
+export async function endAcpSession(account: string, session: string): Promise<void> {
+  for (const [key, opening] of [...servers]) {
+    if (!key.startsWith(`${account}\n`)) continue
+    const s = await opening
+    const live = s.sessions.get(session)
+    if (!live) continue
+    s.sessions.delete(session)
+    s.updates.delete(live.acp)
+    live.gate?.close()
+    await s.rpc('session/close', { sessionId: live.acp })
+  }
+}
+
 /** نفس واجهة المزوّدين، لكن عبر البرنامج الرسمي ودخولك. apiKey هنا هو معرّف الحساب. */
 export async function streamAcp(p: AcpProvider, o: PlanStreamOptions): Promise<StreamResult> {
   try {

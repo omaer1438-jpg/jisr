@@ -170,7 +170,7 @@ export function workNote(threadId: string, tools: string[], chatOnly: boolean): 
     `For ordinary questions just answer. But when the user asks to build, change, fix or finish a program, do the work there now, in this reply:` +
     `${has('zip_extract') ? ' unpack the attached zip there with zip_extract,' : ''} create the files, ${has('run_command') ? 'install what the project needs, build it, run it and its tests, fix what fails, and repeat until it works. ' : 'and check them. '}` +
     `Do not stop at a plan, do not only paste code into the chat, do not send the user to another program, and never say that you cannot create files${has('run_command') ? ' or run commands' : ''} here. Pick sensible defaults instead of asking; ask only if you are truly blocked. ` +
-    `Several accounts can work in this same folder, one after another: read JISR-PROGRESS.md first if it exists, and keep it short and current (done, left, how to build and test) so another account can continue if you stop. ` +
+    `Several accounts can work in this same folder, sometimes at the same time, so change only the files your part needs and read a file again before you edit it. Read JISR-PROGRESS.md first if it exists, and keep it short and current (done, left, how to build and test) so another account can continue if you stop. ` +
     `Finish with a few plain lines for the user: what works now, where the program is and how to open it, and honestly what you did not finish or test.`
   )
 }

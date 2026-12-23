@@ -1,11 +1,12 @@
 import type { Group, SearchHit, ThreadSummary } from '../shared/types'
 import { INBOX } from '../shared/types'
-import { isBusy, stopThread } from './chat'
+import { dropSessions, isBusy, stopThread } from './chat'
 import { threadTurns, transcript } from './context'
 import { all, get, now, run, transaction, uuid } from './db'
 import { UserError } from './errors'
-import { discardUploads, uploadsIn } from './media'
+import { discardUploads, uploadsIn, uploadsOf } from './media'
 import { addFolder } from './features'
+import { forgetWaiting, waitingText } from './queue'
 import { forgetWork } from './work'
 import { getGroup, getThread, insertGroup, insertThread, listGroups, NEW_TITLE } from './repo'
 
@@ -45,8 +46,13 @@ export function setGroupPrompt(id: string, prompt: unknown): void {
 export function removeGroup(id: string): void {
   if (!userGroup(id)) throw new UserError('المجموعة غير موجودة.')
   if (listGroups().length <= 1) throw new UserError('لازم تبقى مجموعة واحدة على الأقل.')
-  for (const t of all<{ id: string }>('SELECT id FROM threads WHERE group_id = :id', { id })) stopThread(t.id)
   const uploads = uploadsIn('thread_id IN (SELECT id FROM threads WHERE group_id = :id)', { id })
+  for (const t of all<{ id: string }>('SELECT id FROM threads WHERE group_id = :id', { id })) {
+    stopThread(t.id)
+    dropSessions(t.id)
+    uploads.push(...uploadsOf(waitingText(t.id)))
+    forgetWaiting(t.id)
+  }
   transaction(() => {
     run("DELETE FROM jobs WHERE kind = 'resume' AND thread_id IN (SELECT id FROM threads WHERE group_id = :id)", { id })
     run('UPDATE jobs SET thread_id = NULL WHERE thread_id IN (SELECT id FROM threads WHERE group_id = :id)', { id })
@@ -88,6 +94,7 @@ export function allowGroupFolder(id: string): void {
 export function removeThread(id: string): void {
   if (!getThread(id)) return
   if (isBusy(id)) stopThread(id)
+  dropSessions(id)
   const uploads = uploadsIn('thread_id = :id', { id })
   transaction(() => {
     run("DELETE FROM jobs WHERE kind = 'resume' AND thread_id = :id", { id })
@@ -95,6 +102,8 @@ export function removeThread(id: string): void {
     run('DELETE FROM threads WHERE id = :id', { id })
   })
   forgetWork(id)
+  uploads.push(...uploadsOf(waitingText(id)))
+  forgetWaiting(id)
   discardUploads(uploads)
 }
 

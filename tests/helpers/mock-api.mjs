@@ -3,6 +3,7 @@
 //
 // سلوك خاص حسب نص آخر رسالة من المستخدم:
 //   [429]    حد الطلبات        [quota]  انتهى الرصيد        [slow]  بث بطيء (لاختبار الإيقاف)
+//   [ok]     يرد «موافق» على طول
 //   [boom]   خطأ 500           [approve] المراجع يرد «موافق»
 //   [ask:الدور] أول عضو في الفريق يسأل ذاك الدور مباشرة
 //   [design:عنوان] يرد بتصميم HTML كامل بهذا العنوان
@@ -60,6 +61,7 @@ function replyFor(provider, messages) {
   const lastUser = [...messages].reverse().find((m) => m.role === 'user')
   const last = textOf(lastUser?.content ?? '')
   const name = provider === 'anthropic' ? 'Claude' : provider === 'google' ? 'Gemini' : provider === 'meta' ? 'Muse' : 'ChatGPT'
+  if (last.includes('[ok]')) return 'موافق'
   if (last.includes('لخّص المحادثة التالية')) return `ملخص وهمي من ${name}.`
   // التعليمات في آخر الرسالة فقط: مهمة العضو في أولها ما تحسب.
   const tail = last.slice(-220)

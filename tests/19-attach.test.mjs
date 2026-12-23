@@ -375,7 +375,7 @@ test('الاشتراكات: الصورة توصل لـ Claude Code و Codex، و
   await sendMessage(page, 'شكرًا')
   await waitIdle(page)
   sent = log(claudeFake).at(-1)
-  assert.ok(!sent.args.includes('--input-format'))
+  assert.equal(sent.images.length, 0)
   assert.equal(sent.prompt, 'شكرًا')
 
   // تعديل رسالة على اشتراك: جلسة جديدة بدون الكلام المحذوف.

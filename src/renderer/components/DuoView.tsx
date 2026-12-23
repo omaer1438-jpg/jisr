@@ -3,7 +3,7 @@ import { Bot, Square } from 'lucide-react'
 import { effortOf, withOwn } from '../../shared/rules'
 import { activeTeam, LANES, startProblem, teamOf } from '../../shared/team'
 import { attachmentText } from '../../shared/attachments'
-import type { TeamMember } from '../../shared/types'
+import type { DuoKind, TeamMember } from '../../shared/types'
 import { api, useStore, type Message, type Profile, type Run } from '../store'
 import { effortName, num, profileLabel, providerColor, providerName, tokens } from '../format'
 import { Markdown } from './Markdown'
@@ -38,7 +38,7 @@ export function DuoView() {
 
   const all = teamOf(settings, profiles)
   const team = activeTeam(all)
-  const problem = startProblem(all)
+  const problem = startProblem(all, settings.duoKind)
   const runs = detail?.runs ?? []
   const messages = detail?.messages ?? []
 
@@ -47,7 +47,7 @@ export function DuoView() {
       <div className="duo-bar anim-fade">
         <div className="duo-desc">
           {problem ?? describe(team, settings.duoKind === 'sequential')}
-          {!problem && <Estimate threadId={detail?.thread.id ?? null} members={team} rounds={settings.duoRounds} />}
+          {!problem && <Estimate threadId={detail?.thread.id ?? null} members={team} rounds={settings.duoRounds} kind={settings.duoKind} />}
         </div>
         {!agentsOpen && (
           <button className="btn btn-outline" onClick={() => setAgentsOpen(true)}>
@@ -79,11 +79,16 @@ function describe(team: TeamMember[], sequential: boolean): string {
   const name = (m: TeamMember): string => m.role
   const workers = team.filter((m) => !m.reviews).map(name)
   const reviewers = team.filter((m) => m.reviews).map(name)
-  const doing = sequential ? workers.join(' ثم ') : `${workers.join(' و')} ${workers.length > 1 ? 'يشتغلون معًا' : 'يشتغل'}`
+  if (!sequential) {
+    const all = team.map(name)
+    if (all.length === 1) return `${all[0]} يشتغل`
+    return `${all.join(' و')} يشتغلون معًا في نفس اللحظة${reviewers.length ? '، ويتبادلون شغلهم وملاحظاتهم كل جولة' : ''}`
+  }
+  const doing = workers.join(' ثم ')
   return reviewers.length ? `${doing}، و${reviewers.join(' و')} ${reviewers.length > 1 ? 'يراجعون' : 'يراجع'} بعد كل جولة` : doing
 }
 
-function Estimate({ threadId, members, rounds }: { threadId: string | null; members: TeamMember[]; rounds: number }) {
+function Estimate({ threadId, members, rounds, kind }: { threadId: string | null; members: TeamMember[]; rounds: number; kind: DuoKind }) {
   const [value, setValue] = useState<{ requests: number; tokens: number } | null>(null)
   const count = useStore((s) => s.detail?.messages.length ?? 0)
   const attached = useStore((s) => s.attachments[s.activeThreadId ?? ''])
@@ -91,11 +96,11 @@ function Estimate({ threadId, members, rounds }: { threadId: string | null; memb
   useEffect(() => {
     if (!threadId) return
     let alive = true
-    void api.duo.estimate({ threadId, text: (attached ?? []).map(attachmentText).join(''), members: shape.split('').map((c) => ({ profileId: '', role: '', job: '', reviews: c === 'r' })), rounds }).then((v) => alive && setValue(v))
+    void api.duo.estimate({ threadId, text: (attached ?? []).map(attachmentText).join(''), members: shape.split('').map((c) => ({ profileId: '', role: '', job: '', reviews: c === 'r' })), rounds, kind }).then((v) => alive && setValue(v))
     return () => {
       alive = false
     }
-  }, [threadId, shape, rounds, count, attached])
+  }, [threadId, shape, rounds, kind, count, attached])
   if (!value) return null
   return (
     <span className="duo-estimate">
@@ -113,7 +118,7 @@ function using(p: Profile, m: TeamMember): string {
 
 function RunBlock({ run, messages }: { run: Run; messages: Message[] }) {
   const profiles = useStore((s) => s.profiles)
-  const prompt = messages.find((m) => m.role === 'user')
+  const [prompt, ...later] = messages.filter((m) => m.role === 'user')
   const replies = messages.filter((m) => m.role === 'assistant')
   const lastRound = Math.max(1, ...replies.map((m) => m.round ?? 1))
   const lanes = run.members.map((_, i) => LANES[i])
@@ -139,6 +144,19 @@ function RunBlock({ run, messages }: { run: Run; messages: Message[] }) {
         </div>
       )
     )
+    // رسائلك وهم يشتغلون، تحت الجولة اللي وصلت فيها.
+    const mine = later.filter((m) => (m.round ?? 1) === r)
+    if (mine.length > 0) {
+      rows.push(
+        <div key={`m${r}`} className="run-news anim-up">
+          {mine.map((m) => (
+            <div key={m.id} className="msg-user">
+              <UserText text={m.content} />
+            </div>
+          ))}
+        </div>
+      )
+    }
   }
 
   return (

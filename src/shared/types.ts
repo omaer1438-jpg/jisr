@@ -178,12 +178,22 @@ export interface Run {
   createdAt: number
 }
 
+/** أرسلتها والحساب يشتغل. */
+export interface WaitingMessage {
+  id: string
+  content: string
+  /** توصله وسط شغله. غير كذا تنرسل أول ما يخلص. */
+  live: boolean
+  team: boolean
+}
+
 export interface ThreadDetail {
   thread: ThreadSummary
   messages: Message[]
   runs: Run[]
   busy: boolean
   work: ThreadWork
+  waiting: WaitingMessage[]
 }
 
 export interface Settings {
@@ -397,6 +407,7 @@ export type JisrEvent =
   /** قبل ما يبدأ الرد: «يجهّز Muse…». فاضي: خلص. */
   | { type: 'status'; id: string; text: string }
   | { type: 'busy'; threadId: string; busy: boolean }
+  | { type: 'waiting'; threadId: string; list: WaitingMessage[] }
   | { type: 'run'; run: Run }
   | { type: 'threads' }
   | { type: 'thread'; threadId: string }
@@ -568,11 +579,15 @@ export interface JisrApi {
     /** يعدّل رسالتك ويرسلها من جديد. كل اللي بعدها ينحذف. */
     edit(input: { id: string; text: string; before: string; profileId: string }): Promise<void>
     stop(threadId: string): Promise<void>
+    /** تشيل رسالة تنتظر، ويرجع لك كلامها ومرفقاتها. null: وصلت خلاص. */
+    unsend(threadId: string, id: string): Promise<{ text: string; before: string } | null>
+    /** يرسل اللي ينتظر الآن (بعد ما وقف الحساب، أو بعد ما فتحت جسر من جديد). */
+    sendWaiting(threadId: string): Promise<void>
   }
   duo: {
     start(input: DuoStartInput): Promise<void>
     stop(threadId: string): Promise<void>
-    estimate(input: { threadId: string; text: string; members: TeamMember[]; rounds: number }): Promise<{ requests: number; tokens: number }>
+    estimate(input: { threadId: string; text: string; members: TeamMember[]; rounds: number; kind?: DuoKind }): Promise<{ requests: number; tokens: number }>
   }
   settings: {
     set(patch: Partial<Settings>): Promise<Settings>

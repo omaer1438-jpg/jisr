@@ -1,7 +1,7 @@
 {
   "name": "jisr",
   "productName": "جسر",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "كل حساباتك، محادثة واحدة.",
   "author": "Omar Al Olayan",
   "license": "UNLICENSED",
@@ -11,6 +11,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
+    "dist": "electron-vite build && npx --yes electron-builder@26.18.0 --win --publish never",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "electron-vite build && node --test --test-concurrency=1 \"tests/*.test.mjs\""
   },

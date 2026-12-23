@@ -138,10 +138,11 @@ test('الرد باشتراك: يُبث ويُحفظ، بدون أدوات ول�
 })
 
 test('الرسالة الثانية بنفس الحساب ترسل الجديد فقط، والحساب الثاني يستلم المحادثة كاملة', async () => {
+  const { pid } = calls().at(-1)
   clearLog()
   await say('وش اسمك؟')
   let [c] = calls()
-  assert.ok(c.args.includes('--resume'))
+  assert.equal(c.pid, pid, 'نفس البرنامج باقي جاهز')
   assert.equal(c.prompt, 'وش اسمك؟')
 
   // أمر التنقل: @الثاني في الرسالة
@@ -159,7 +160,7 @@ test('الرسالة الثانية بنفس الحساب ترسل الجديد 
   await say('رجعت لك')
   ;[c] = calls()
   assert.equal(c.email, 'one@example.com')
-  assert.ok(c.args.includes('--resume'))
+  assert.equal(c.pid, pid)
   assert.ok(c.prompt.includes('رد اشتراك two') && c.prompt.includes('رجعت لك'))
   assert.ok(!c.prompt.includes('السلام عليكم'), 'القديم ما ينعاد إرساله')
 })
@@ -248,7 +249,9 @@ test('الوكيلان بحسابين اشتراك: كاتب ثم مراجع', a
   }, [a.id, b.id])
   await until(page, async (t) => !(await window.jisr.threads.get(t)).busy, id)
   assert.deepEqual(calls().map((c) => c.email), ['one@example.com', 'two@example.com', 'one@example.com'])
-  assert.ok(calls().every((c) => c.args.includes('--no-session-persistence')))
+  const [first, , last] = calls()
+  assert.equal(last.pid, first.pid, 'الكاتب كمل في نفس جلسته')
+  assert.ok(!last.prompt.includes('أنت في فريق'), 'الجديد بس')
 })
 
 test('«إذا خلصت انقل لـ @الثاني»: الأول يخلص، ثم الثاني يكمل وحده', async () => {
@@ -330,7 +333,7 @@ test('بين اشتراكين Claude: ما ينتقل وحده، وضغطة وح
   const flag = (c, name) => (c.args.includes(name) ? c.args[c.args.indexOf(name) + 1] : null)
   const next = calls().at(-1)
   const kept = flag(next, '--resume')
-  assert.ok(kept ? kept === flag(moved, '--session-id') : next.prompt.includes('اكتب خطة السفر'), 'السياق ما ضاع')
+  assert.ok(next.pid === moved.pid ? next.prompt === 'كمّل الباقي' : kept ? kept === flag(moved, '--session-id') : next.prompt.includes('اكتب خطة السفر'), 'السياق ما ضاع')
 
   // والعكس: «الأول» يخلص ويرجع لـ«الثاني»
   control({ limited: ['one@example.com'] })
@@ -425,8 +428,9 @@ test('الأدوات: ما تشتغل إلا إذا فعّلتها، وكل أد
   await say('[tool] أرسل إيميل')
   assert.equal(calls('tool').at(-1).decision.behavior, 'allow', 'بدون سؤال')
   assert.equal(readdirSync(accountsDir()).filter((f) => f.startsWith('gate-')).length, 0)
-  const dead = await fetch(t.url, { method: 'POST', body: '{}' })
-  assert.equal(dead.status, 403, 'الرابط ينتهي مع الرد')
+  const late = await fetch(t.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'approve', arguments: { tool_name: 'x', input: {} } } }) })
+  assert.match(await late.text(), /deny/, 'بعد الرد: أي طلب ينرفض بدون ما يسألك')
+  assert.equal(await page.getByRole('dialog').count(), 0)
 })
 
 test('انتهى تسجيل الدخول: رسالة واضحة، وزر يرجّعه', async () => {

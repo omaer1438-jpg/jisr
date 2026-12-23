@@ -497,6 +497,44 @@
   color: var(--text);
 }
 
+.agent-working {
+  color: var(--primary);
+  font-size: var(--t-12);
+}
+
+/* رسائل أرسلتها والحساب يشتغل. */
+.waiting {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.waiting-item {
+  padding: 6px var(--s-8) 6px var(--s-12);
+  border: 1px dashed var(--border);
+  border-radius: var(--r-md);
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  font-size: var(--t-13);
+}
+
+.waiting-item > svg,
+.waiting-item > .muted-text {
+  flex: none;
+}
+
+.waiting-text {
+  flex: 1;
+  min-width: 0;
+  overflow-x: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .composer {
   padding: var(--s-12);
   border: 1px solid var(--divider);
@@ -1340,6 +1378,19 @@ textarea.field {
 }
 
 .duo-prompt .msg-user {
+  max-width: 70%;
+}
+
+.run-news {
+  grid-column: 1 / -1;
+  padding: var(--s-8) 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-8);
+}
+
+.run-news .msg-user {
   max-width: 70%;
 }
 

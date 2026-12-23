@@ -300,14 +300,18 @@ test('إضافة وكيل بدوره، وشيله: الباقين يبقون ي�
   assert.deepEqual(await contrastFailures(page), [])
 })
 
-test('معًا بأكثر من ٣: اللي ينسأل قبل دوره يعرف وش يسوي لما يجي دوره', async () => {
+test('معًا: ينسأل وهو يشتغل، فيجاوب ويعرف طلبك، وما يتعطل شغله', async () => {
   const w = (role) => ({ profileId: ID.cw, role, job: '', reviews: false })
   await teamThread({ duoKind: 'parallel', team: [w('أ'), w('ب'), w('ج'), w('د')] })
   mock.reset()
   await send('[ask:د] ابنوا صفحة')
   const p = prompts()
   assert.ok(p.every((x) => x.trim()), JSON.stringify(p))
-  assert.equal(p.filter((x) => x === 'الحين سوّ جزءك من طلب المستخدم، وأرسل شغلك كاملًا.').length, 1)
+  const asked = p.filter((x) => x.includes('رد عليه مباشرة وباختصار.'))
+  assert.ok(asked.length >= 1)
+  // خلص قبل السؤال: طلبك في كلام قبله. وسط شغله: معه في نفس الرسالة.
+  const bodies = mock.chats().map((c) => JSON.stringify(c.body)).filter((x) => x.includes('رد عليه مباشرة وباختصار.'))
+  assert.ok(bodies.every((x) => x.includes('[طلب المستخدم]')), 'السؤال ومعه طلبك')
 })
 
 test('حذف حساب من فريق تحدد تواصله: الباقين يستلمون من نفس الناس', async () => {

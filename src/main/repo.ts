@@ -486,6 +486,8 @@ export function insertMessage(m: NewMessage): Message {
   return getMessage(id)!
 }
 
+export const dropMessage = (id: string): void => void run('DELETE FROM messages WHERE id = :id', { id })
+
 /** ردود كانت تنكتب لما انقفل جسر فجأة: بدون هذا تبقى «يكتب…» للأبد. */
 export function settleInterrupted(): void {
   run("UPDATE messages SET status = 'stopped' WHERE status = 'streaming' AND content <> ''")

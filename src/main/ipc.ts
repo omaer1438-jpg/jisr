@@ -5,7 +5,8 @@ import type { Bootstrap, Command, DuoStartInput, NewJobInput, ProfilePatch, Rout
 import { answerApproval, listApprovals } from './approvals'
 import { keepZip } from './archives'
 import { addModel, addProfile, patchSettings, removeModel, refreshModels, removeProfile, setRoute, updateProfile } from './accounts'
-import { cancelResume, edit, isBusy, retry, send, stopThread } from './chat'
+import { cancelResume, edit, isBusy, retry, send, startWaiting, stopThread } from './chat'
+import { dropWaiting, waitingIn } from './queue'
 import { submitLoginCode } from './claudeCode'
 import { hasProgram, isAcp, submitAcpCode } from './acp'
 import { codexTools, setCodexApp } from './codexApps'
@@ -205,7 +206,7 @@ export function registerIpc(rendererPrefix: string): void {
   handle('threads:get', (id: never) => {
     const thread = getThread(str(id))
     if (!thread) throw new UserError('المحادثة غير موجودة.')
-    return { thread, messages: listMessages(thread.id), runs: listRuns(thread.id), busy: isBusy(thread.id), work: workOf(thread.id) }
+    return { thread, messages: listMessages(thread.id), runs: listRuns(thread.id), busy: isBusy(thread.id), work: workOf(thread.id), waiting: waitingIn(thread.id) }
   })
   handle('work:folder', async (id: never, name: never) => {
     if (typeof name === 'string') newFolder(str(id), name)
@@ -265,13 +266,18 @@ export function registerIpc(rendererPrefix: string): void {
     edit({ id: str(i['id']), text: str(i['text']), before: str(i['before']), profileId: str(i['profileId']) })
   })
   handle('chat:stop', (threadId: never) => stopThread(str(threadId)))
+  handle('chat:unsend', (threadId: never, id: never) => {
+    const w = dropWaiting(str(threadId), str(id))
+    return w && { text: w.text, before: w.before }
+  })
+  handle('chat:sendWaiting', (threadId: never) => void startWaiting(str(threadId)))
 
   handle('duo:start', (input: never) => startDuo((input ?? {}) as DuoStartInput))
   handle('duo:stop', (threadId: never) => stopDuo(str(threadId)))
   handle('duo:estimate', (input: never) => {
     const i = (input ?? {}) as Record<string, unknown>
-    const members = Array.isArray(i['members']) ? (i['members'] as unknown[]).slice(0, 4).map((m) => ({ reviews: !!(m as Record<string, unknown>)?.['reviews'] })) : []
-    return estimate({ threadId: str(i['threadId']), text: str(i['text']), members, rounds: Number(i['rounds']) })
+    const members = Array.isArray(i['members']) ? (i['members'] as unknown[]).slice(0, 8).map((m) => ({ reviews: !!(m as Record<string, unknown>)?.['reviews'] })) : []
+    return estimate({ threadId: str(i['threadId']), text: str(i['text']), members, rounds: Number(i['rounds']), kind: i['kind'] === 'parallel' ? 'parallel' : 'sequential' })
   })
 
   handle('settings:set', (patch: never) => {

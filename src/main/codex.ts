@@ -433,6 +433,15 @@ function failure(error: Json, limits: Json, model: string): Error {
   return new UserError(`رفض ChatGPT الطلب: ${text.slice(0, 300) || 'بدون سبب.'}`)
 }
 
+/** ما عاد لها حاجة: خلص الفريق، أو انحذفت المحادثة. */
+export async function endCodexSession(account: string, session: string): Promise<void> {
+  const s = await servers.get(account)
+  const live = s?.sessions.get(session)
+  if (!s || !live) return
+  s.sessions.delete(session)
+  await s.rpc('thread/unsubscribe', { threadId: live.thread })
+}
+
 /** نفس واجهة المزوّدين، لكن عبر Codex والاشتراك. apiKey هنا هو معرّف الحساب. */
 export async function streamCodex(o: PlanStreamOptions): Promise<StreamResult> {
   if (o.signal.aborted) throw new AbortedError()

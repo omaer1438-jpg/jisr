@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Bot, ChevronDown, Plus, Trash2, X } from 'lucide-react'
 import { effortOf, withOwn } from '../../shared/rules'
-import { activeTeam, fromPreset, MAX_JOB, MAX_MEMBERS, MAX_ROLE, PRESETS, ROLES, startProblem, teamOf, withoutMember } from '../../shared/team'
+import { activeTeam, fromPreset, LANES, MAX_JOB, MAX_MEMBERS, MAX_ROLE, PRESETS, ROLES, startProblem, teamOf, withoutMember } from '../../shared/team'
 import type { TeamMember } from '../../shared/types'
 import { api, useStore, type Profile } from '../store'
 import { effortName, num, profileLabel, providerColor } from '../format'
@@ -33,7 +33,9 @@ function Panel() {
   const on = activeTeam(team)
   const sequential = settings.duoKind === 'sequential'
   const custom = settings.teamTalk === 'custom'
-  const problem = startProblem(team)
+  /** أرقام اللي يكتبون الآن من أعضاء الفريق الشغال. */
+  const working = useStore((s) => (s.detail?.messages ?? []).filter((x) => x.status === 'streaming' && x.runId && x.lane).map((x) => LANES.indexOf(x.lane!)).join())
+  const problem = startProblem(team, settings.duoKind)
   const save = (next: TeamMember[]): void => void patchSettings({ team: next })
 
   const add = (x: Pick<TeamMember, 'role' | 'job' | 'reviews'>): void => {
@@ -69,6 +71,7 @@ function Panel() {
               custom={custom}
               profiles={profiles}
               disabled={busy}
+              working={!m.off && working.split(',').includes(String(team.slice(0, i).filter((x) => !x.off).length))}
               open={open === i}
               onOpen={() => setOpen(open === i ? null : i)}
               onChange={(next) => save(team.map((x, j) => (j === i ? next : x)))}
@@ -136,7 +139,7 @@ function Panel() {
               <button aria-pressed={sequential} title="واحد يخلص ثم يبدأ اللي بعده" onClick={() => void patchSettings({ duoKind: 'sequential' })} disabled={busy}>
                 بالترتيب
               </button>
-              <button aria-pressed={!sequential} title="كلهم يبدؤون في نفس الوقت" onClick={() => void patchSettings({ duoKind: 'parallel' })} disabled={busy}>
+              <button aria-pressed={!sequential} title="كلهم يبدؤون في نفس اللحظة، حتى المراجع" onClick={() => void patchSettings({ duoKind: 'parallel' })} disabled={busy}>
                 معًا
               </button>
             </div>
@@ -178,6 +181,8 @@ function AgentCard(p: {
   custom: boolean
   profiles: Profile[]
   disabled: boolean
+  /** يكتب الآن في الفريق الشغال. */
+  working: boolean
   open: boolean
   onOpen: () => void
   onChange: (m: TeamMember) => void
@@ -235,6 +240,7 @@ function AgentCard(p: {
               {effort.chosen && ` · ${effortName(effort.chosen)}`}
               {m.reviews && ' · يراجع'}
             </span>
+            {p.working && <span className="agent-working">يشتغل الآن</span>}
           </span>
           <ChevronDown {...ICON} className="agent-arrow" />
         </button>

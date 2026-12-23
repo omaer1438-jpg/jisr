@@ -5,6 +5,7 @@ import { activeTeam, teamOf } from '../../shared/team'
 import { useStore } from '../store'
 import { profileLabel, providerColor } from '../format'
 import { AttachButton, AttachList, DropZone } from './Attachments'
+import { WaitingList } from './WaitingList'
 import { MicButton } from './MicButton'
 import { ModelPicker } from './ModelPicker'
 import { WorkButton } from './Work'
@@ -33,7 +34,6 @@ export function Composer() {
   const commands = useStore((s) => s.commands)
   const packs = useStore((s) => s.extras?.packs) ?? []
   const settings = useStore((s) => s.settings)
-  const patchSettings = useStore((s) => s.patchSettings)
   const profiles = useStore((s) => s.profiles)
   const busy = useStore((s) => (s.activeThreadId ? !!s.busy[s.activeThreadId] : false))
   const active = profiles.find((p) => p.id === settings?.activeProfileId)
@@ -55,7 +55,7 @@ export function Composer() {
   }, [text])
 
   const submit = async () => {
-    if (busy || sending || locked || attaching) return
+    if (sending || locked || attaching) return
     if (!text.trim() && !attached) {
       box.current?.focus()
       return
@@ -64,7 +64,8 @@ export function Composer() {
     const key = draftKey
     const ok = await send(text)
     setSending(false)
-    if (ok) setDraft(key, '')
+    // كتبت شيئًا جديدًا وهي تنرسل؟ يبقى.
+    if (ok && (useStore.getState().drafts[key] ?? '') === text) setDraft(key, '')
     box.current?.focus()
   }
 
@@ -180,11 +181,8 @@ export function Composer() {
             )}
             <button
               className="chip"
-              aria-pressed={mode === 'duo' && settings?.duoKind === 'sequential'}
-              onClick={() => {
-                setMode('duo')
-                if (settings && settings.duoKind !== 'sequential') void patchSettings({ duoKind: 'sequential' })
-              }}
+              aria-pressed={mode === 'duo'}
+              onClick={() => setMode('duo')}
             >
               <Blend size={14} strokeWidth={1.75} aria-hidden />
               الفريق
@@ -193,6 +191,7 @@ export function Composer() {
         )}
       </div>
 
+      <WaitingList />
       <DropZone />
       <div className="composer">
         <AttachList />
@@ -217,7 +216,7 @@ export function Composer() {
           rows={1}
           value={text}
           readOnly={locked}
-          placeholder={picked ? 'وش تبي تغيّر في هذا الجزء؟' : mode === 'duo' ? 'رسالة للفريق…' : 'اكتب، أو اذكر حسابًا بـ @'}
+          placeholder={picked ? 'وش تبي تغيّر في هذا الجزء؟' : busy ? 'اكتب لهم وهم يشتغلون…' : mode === 'duo' ? 'رسالة للفريق…' : 'اكتب، أو اذكر حسابًا بـ @'}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             // مثل Claude: Enter يرسل، و Shift+Enter سطر جديد.
@@ -256,12 +255,13 @@ export function Composer() {
             )}
             {mode === 'chat' && active && <ModelPicker key={active.id} p={active} />}
           </div>
-          {busy ? (
+          {busy && (
             <button className="send send-stop" aria-label="إيقاف" title="إيقاف الرد" onClick={() => void stop()}>
               <Square size={16} strokeWidth={1.75} aria-hidden />
             </button>
-          ) : (
-            <button className="send" aria-label="إرسال" title="إرسال (Enter)" onClick={() => void submit()} disabled={sending || locked || attaching}>
+          )}
+          {(!busy || !!text.trim() || attached) && (
+            <button className="send" aria-label="إرسال" title={busy ? 'توصله وهو يشتغل (Enter)' : 'إرسال (Enter)'} onClick={() => void submit()} disabled={sending || locked || attaching}>
               <ArrowUp size={18} strokeWidth={1.75} aria-hidden />
             </button>
           )}

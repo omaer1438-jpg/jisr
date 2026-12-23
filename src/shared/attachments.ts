@@ -57,12 +57,12 @@ export function splitAttachments(text: string): { list: Attachment[]; rest: stri
   }
 }
 
-const PICKED = /^\[أشير إلى جزء من التصميم «([^»\n]*)» \(نسخة (\d+)\)\]\nالعنصر: ([^\n]*)\n(?:نصه: ([^\n]*)\n)?```html\n[\s\S]*?\n```(?:\n\n|$)/
+const PICKED = /^\[أشير إلى جزء من التصميم «([^»\n]*)» \(نسخة (\d+)\)\]\nالعنصر: ([^\n]*)\n(?:نصه: ([^\n]*)\n)?```html\n([\s\S]*?)\n```(?:\n\n|$)/
 
 /** عكس pickedText: الجزء اللي أشّرت عليه، وباقي رسالتك. */
-export function splitPicked(text: string): { title: string; version: number; selector: string; text: string; rest: string } | null {
+export function splitPicked(text: string): { title: string; version: number; selector: string; text: string; html: string; rest: string } | null {
   const m = PICKED.exec(text)
-  return m ? { title: m[1], version: Number(m[2]), selector: m[3], text: m[4] ?? '', rest: text.slice(m[0].length) } : null
+  return m ? { title: m[1], version: Number(m[2]), selector: m[3], text: m[4] ?? '', html: m[5], rest: text.slice(m[0].length) } : null
 }
 
 /** رسالتك قسمين: المرفقات والجزء المؤشّر عليه، وكلامك أنت. */

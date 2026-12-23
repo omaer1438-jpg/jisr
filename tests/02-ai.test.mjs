@@ -296,7 +296,7 @@ test('السقف اليومي: الحساب يُعتبر متوقفًا بدون
   await api((id) => window.jisr.profiles.update(id, { budgetDay: null }), ID.cp)
 })
 
-test('لا يمكن إرسال رسالتين معًا في نفس المحادثة، والفاضي والطويل جدًا مرفوضان', async () => {
+test('رسالة ثانية والأولى شغالة: تنتظر دورها، والفاضي والطويل جدًا مرفوضان', async () => {
   const id = await newThread()
   const errors = await api(
     async ({ id, gpt }) => {
@@ -311,6 +311,9 @@ test('لا يمكن إرسال رسالتين معًا في نفس المحاد�
       out.push(await tryIt(window.jisr.chat.send({ threadId: id, text: '[slow] أولى', profileId: gpt })))
       out.push(await tryIt(window.jisr.chat.send({ threadId: id, text: 'ثانية', profileId: gpt })))
       out.push(await tryIt(window.jisr.chat.send({ threadId: 'not-a-thread', text: 'x', profileId: gpt })))
+      out.push((await window.jisr.threads.get(id)).waiting.map((w) => w.content).join())
+      const [w] = (await window.jisr.threads.get(id)).waiting
+      out.push((await window.jisr.chat.unsend(id, w.id)).text)
       await window.jisr.chat.stop(id)
       return out
     },
@@ -320,8 +323,10 @@ test('لا يمكن إرسال رسالتين معًا في نفس المحاد�
     'اكتب رسالة أولًا.',
     'الرسالة أطول من الحد (٤٠٠ ألف حرف).',
     'ok',
-    'في رد شغال الآن في هذه المحادثة. انتظره أو أوقفه.',
-    'المحادثة غير موجودة.'
+    'ok',
+    'المحادثة غير موجودة.',
+    'ثانية',
+    'ثانية'
   ])
   await waitIdle(page)
 })

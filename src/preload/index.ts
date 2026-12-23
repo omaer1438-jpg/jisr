@@ -111,7 +111,9 @@ const api: JisrApi = {
     send: (input) => call('chat:send', input),
     retry: (input) => call('chat:retry', input),
     edit: (input) => call('chat:edit', input),
-    stop: (threadId) => call('chat:stop', threadId)
+    stop: (threadId) => call('chat:stop', threadId),
+    unsend: (threadId, id) => call('chat:unsend', threadId, id),
+    sendWaiting: (threadId) => call('chat:sendWaiting', threadId)
   },
   duo: {
     start: (input) => call('duo:start', input),

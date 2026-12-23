@@ -6,6 +6,7 @@ import { Readable } from 'node:stream'
 import { imageRef, zipRefs } from '../shared/attachments'
 import { all, get, uuid } from './db'
 import { UserError } from './errors'
+import { inWaiting } from './queue'
 import { getMeta, setMeta } from './repo'
 
 // صور وفيديوهات جسر: محفوظة على جهازك، وتنعرض في المحادثة بعنوان داخلي.
@@ -77,8 +78,10 @@ export function sweepUploads(): void {
 /** الصور والملفات المضغوطة في رسائلك أنت اللي على وشك تنحذف. */
 export function uploadsIn(where: string, params: Record<string, string | number>): string[] {
   const rows = all<{ content: string }>(`SELECT content FROM messages WHERE role = 'user' AND (content LIKE '%${MEDIA}://%' OR content LIKE '%.zip]%') AND ${where}`, params)
-  return [...new Set(rows.flatMap((r) => [...[...r.content.matchAll(imageRef())].map((m) => m[2]), ...zipRefs(r.content).map((z) => z.file)]))]
+  return [...new Set(rows.flatMap((r) => uploadsOf(r.content)))]
 }
+
+export const uploadsOf = (text: string): string[] => [...[...text.matchAll(imageRef())].map((m) => m[2]), ...zipRefs(text).map((z) => z.file)]
 
 export function discardUploads(names: string[]): void {
   for (const n of names) void discardUpload(n).catch(() => undefined)
@@ -87,6 +90,7 @@ export function discardUploads(names: string[]): void {
 /** شلت الصورة قبل ما ترسلها: ينحذف ملفها، إلا إذا كانت في رسالة محفوظة. */
 export async function discardUpload(name: string): Promise<void> {
   if (!UPLOAD.test(name)) return
+  if (inWaiting(name)) return
   if (get('SELECT 1 FROM messages WHERE content LIKE :like LIMIT 1', { like: `%${name}%` })) return
   await rm(join(dir(), name), { force: true })
 }

@@ -13,9 +13,10 @@ import type {
   Run,
   Settings,
   ThreadDetail,
-  ThreadSummary
+  ThreadSummary,
+  WaitingMessage
 } from '../shared/types'
-import { attachmentText, type Attachment } from '../shared/attachments'
+import { attachmentText, splitAttachments, splitPicked, type Attachment } from '../shared/attachments'
 
 export { ownWords, splitPicked } from '../shared/attachments'
 import { startProblem, teamOf } from '../shared/team'
@@ -87,8 +88,10 @@ export interface Picked {
 
 /** يكتب وصف الجزء قبل رسالتك، عشان يعرف الحساب وش تقصد بالضبط. */
 export function pickedText(p: Picked): string {
+  // سطر واحد، عشان ينقرأ من جديد إذا رجّعت الرسالة.
+  const text = p.text.replace(/\s+/g, ' ').trim()
   const code = p.html.replace(/```/g, '`​``')
-  return `[أشير إلى جزء من التصميم «${p.title}» (نسخة ${p.version})]\nالعنصر: ${p.selector}${p.text ? `\nنصه: ${p.text}` : ''}\n\`\`\`html\n${code}\n\`\`\`\n\n`
+  return `[أشير إلى جزء من التصميم «${p.title}» (نسخة ${p.version})]\nالعنصر: ${p.selector}${text ? `\nنصه: ${text}` : ''}\n\`\`\`html\n${code}\n\`\`\`\n\n`
 }
 
 interface State {
@@ -163,6 +166,9 @@ interface State {
   deleteThread: (id: string) => Promise<void>
   send: (text: string) => Promise<boolean>
   stop: () => Promise<void>
+  /** يشيل رسالة تنتظر ويرجّعها لمربع الكتابة. */
+  unsend: (id: string) => Promise<void>
+  sendWaiting: () => Promise<void>
   retry: (profileId: string, replace?: string) => Promise<boolean>
   /** «أكمل على …»: الحساب الثاني يرد، ورسائلك الجاية تروح له. */
   continueOn: (profileId: string) => Promise<void>
@@ -487,11 +493,12 @@ export const useStore = create<State>((set, get) => ({
         const st = s.settings
         const members = st ? teamOf(st, s.profiles) : []
         if (!st || members.length === 0) throw new Error('أضف حسابًا من الإعدادات أولًا.')
-        const problem = startProblem(members)
+        const problem = startProblem(members, st.duoKind)
         if (problem) throw new Error(problem)
         await api.duo.start({ threadId, text, before, kind: st.duoKind, members, talk: st.teamTalk, rounds: st.duoRounds })
       } else {
-        const profileId = s.settings?.activeProfileId
+        // ضغطت «أكمل على …» وهو يشتغل: رسالتك له هو.
+        const profileId = s.moving?.threadId === threadId ? s.moving.profileId : s.settings?.activeProfileId
         if (!profileId) throw new Error(s.profiles.length ? 'اختر الحساب الذي يرد.' : 'أضف حسابًا من الإعدادات أولًا.')
         await api.chat.send({ threadId, text, before, profileId })
       }
@@ -507,6 +514,30 @@ export const useStore = create<State>((set, get) => ({
   stop: async () => {
     const id = get().activeThreadId
     if (id) await api.chat.stop(id)
+  },
+
+  unsend: async (id) => {
+    const threadId = get().activeThreadId
+    if (!threadId) return
+    try {
+      const back = await api.chat.unsend(threadId, id)
+      if (!back) return get().toast('وصلت خلاص.')
+      const { list, rest } = splitAttachments(back.before)
+      const part = splitPicked(rest)
+      if (part && get().picked) get().toast('الجزء اللي كنت مأشر عليه في هذي الرسالة ما رجع، لأنك مأشر على جزء ثاني الآن.')
+      set((s) => ({
+        ...(part && !s.picked ? { picked: { ...part, threadId, tag: '' } } : {}),
+        drafts: { ...s.drafts, [threadId]: [back.text, s.drafts[threadId] ?? ''].filter((t) => t.trim()).join('\n') },
+        attachments: list.length ? { ...s.attachments, [threadId]: [...list, ...(s.attachments[threadId] ?? [])] } : s.attachments
+      }))
+    } catch (e) {
+      get().toast(errorText(e), 'error')
+    }
+  },
+
+  sendWaiting: async () => {
+    const threadId = get().activeThreadId
+    if (threadId) await api.chat.sendWaiting(threadId).catch((e) => get().toast(errorText(e), 'error'))
   },
 
   editMessage: async (m, before, text) => {
@@ -577,6 +608,11 @@ function handleEvent(e: JisrEvent, set: Set, get: () => State): void {
     case 'busy':
       set((s) => ({ busy: { ...s.busy, [e.threadId]: e.busy } }))
       return
+    case 'waiting': {
+      const d = get().detail
+      if (d && d.thread.id === e.threadId) set({ detail: { ...d, waiting: e.list } })
+      return
+    }
     case 'run': {
       const d = get().detail
       if (d && d.thread.id === e.run.threadId) set({ detail: { ...d, runs: upsertRun(d.runs, e.run) } })

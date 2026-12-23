@@ -1,6 +1,5 @@
 import { randomBytes } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
-import { rmSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import type { Approval, ApprovalAnswer } from '../shared/types'
 import { uuid } from './db'
@@ -28,6 +27,8 @@ interface Run {
   /** يكتب في الرد الجاري. */
   say: (block: string) => void
   end: AbortController
+  /** ما فيه رد جاري الآن: البرنامج يقدر يسأل وش الأدوات، وأي استخدام لها ينرفض. */
+  asleep?: boolean
 }
 interface Pending {
   approval: Approval
@@ -104,7 +105,7 @@ const APPROVE: McpTool = {
 
 async function call(run: Run, name: string, args: Record<string, unknown>): Promise<ToolAnswer | null> {
   if (run.approve && name === APPROVE.name) {
-    const ok = await askApproval(
+    const ok = !run.asleep && await askApproval(
       { threadId: run.threadId, profileId: run.profileId, tool: String(args['tool_name'] ?? ''), input: JSON.stringify(args['input'] ?? {}, null, 2) },
       run.end.signal
     )
@@ -135,47 +136,39 @@ function listen(): Promise<Server> {
 export interface Gate {
   url: string
   /** رد جديد في نفس الجلسة: أدواته ومكان الكتابة. */
-  set(run: GateRun): void
+  set(run: Partial<GateRun>): void
   /** خلص الرد: الرابط باقي للجلسة، وأي طلب بدون رد جاري ينرفض. */
   rest(): void
   close(): void
 }
-type GateRun = Omit<Run, 'end' | 'approve'>
+type GateRun = Pick<Run, 'threadId' | 'profileId' | 'toolbox' | 'say'>
 
-/** رابط لجلسة كاملة (برنامج يتذكر المحادثة ويبقى شغالًا)، بدل رابط لكل رد. */
-export async function openGate(first: GateRun): Promise<Gate> {
+/** اسم أداة الموافقة عند Claude Code. */
+export const APPROVE_TOOL = `mcp__jisr__${APPROVE.name}`
+
+/** ملف الربط اللي يقرأه Claude Code. */
+export const gateConfig = (url: string): string => JSON.stringify({ mcpServers: { jisr: { type: 'http', url, timeout: CALL } } })
+
+/** رابط لجلسة كاملة (برنامج يتذكر المحادثة ويبقى شغالًا)، بدل رابط لكل رد. approve: Claude Code يسألك عن أدواته هو. */
+export async function openGate(first: GateRun, approve = false): Promise<Gate> {
   const { port } = (await listen()).address() as AddressInfo
   const token = randomBytes(24).toString('hex')
-  const run: Run = { ...first, approve: false, end: new AbortController() }
+  const run: Run = { ...first, approve, end: new AbortController() }
   runs.set(token, run)
   return {
     url: `http://127.0.0.1:${port}/mcp/${token}`,
-    set: (now) => void Object.assign(run, now),
+    set: (now) => void Object.assign(run, now, { asleep: false }),
     rest: () => {
+      run.asleep = true
       const specs = run.toolbox?.specs ?? []
       run.toolbox = { specs, call: async () => ({ text: 'This reply has ended.', error: true }) }
+      // سؤال موافقة بقي معلّقًا: ينرفض مع نهاية الرد.
+      run.end.abort()
+      run.end = new AbortController()
     },
     close: () => {
       runs.delete(token)
       run.end.abort()
-    }
-  }
-}
-
-/** يكتب ملف الربط لرد واحد: الموافقات، وأدوات جسر. close: ينهي الرابط ويرفض أي سؤال معلّق. */
-export async function openApprovals(run: Omit<Run, 'end'>, file: string): Promise<{ tool: string; close: () => void }> {
-  const { port } = (await listen()).address() as AddressInfo
-  const token = randomBytes(24).toString('hex')
-  const end = new AbortController()
-  runs.set(token, { ...run, end })
-  const config = { mcpServers: { jisr: { type: 'http', url: `http://127.0.0.1:${port}/mcp/${token}`, timeout: CALL } } }
-  writeFileSync(file, JSON.stringify(config), { encoding: 'utf8', mode: 0o600 })
-  return {
-    tool: `mcp__jisr__${APPROVE.name}`,
-    close: () => {
-      runs.delete(token)
-      rmSync(file, { force: true })
-      end.abort()
     }
   }
 }

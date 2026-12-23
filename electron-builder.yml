@@ -1,0 +1,41 @@
+# ملف التثبيت (npm run dist): ضغطتين ويشتغل، بدون صلاحية مدير وبدون npm.
+appId: com.omaralolayan.jisr
+productName: جسر
+copyright: © 2026 Omar Al Olayan
+directories:
+  output: dist
+  buildResources: resources
+# نفس Electron المثبّت، بدون تنزيل ثاني.
+electronDist: node_modules/electron/dist
+electronLanguages: [ar, en-US]
+# المكتبة الأصلية الوحيدة تجي جاهزة، فما يحتاج بناء.
+npmRebuild: false
+publish: null
+files:
+  - out/**
+  - resources/icon.png
+  - package.json
+  - LICENSE
+  # هذي داخلة في out أصلًا، أو لأنظمة ثانية.
+  - '!node_modules/@fontsource/**'
+  - '!node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**'
+  - '!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**'
+  - '!node_modules/**/*.{map,d.ts,d.mts,d.cts}'
+  - '!node_modules/{openai,@anthropic-ai/sdk}/src/**'
+asarUnpack:
+  - node_modules/onnxruntime-node/**
+win:
+  target: [{ target: nsis, arch: x64 }]
+  icon: resources/icon.ico
+  executableName: Jisr
+nsis:
+  oneClick: true
+  perMachine: false
+  # اسم ثابت: رابط «آخر نسخة» في README ما يتغير.
+  artifactName: Jisr-Setup.exe
+  shortcutName: جسر
+  createDesktopShortcut: always
+  runAfterFinish: true
+  # إلغاء التثبيت ما يمسح المحادثات والحسابات.
+  deleteAppDataOnUninstall: false
+  differentialPackage: false

@@ -135,6 +135,8 @@ if (args[0] === 'login') {
       const use = /\[use:(\w+) (\{.*?\})\]/.exec(last)
       if (use) {
         say('لحظة.', 'm0')
+        // الكلام والأداة يوصلون من طريقين: بدون لحظة بينهم ممكن تسبقه الأداة.
+        await sleep(60)
         const r = await mcp(s.url, 'tools/call', { name: use[1], arguments: JSON.parse(use[2]) })
         log({ kind: 'use', answer: r })
         answer = `رجع لي: ${r.result?.content[0].text}`

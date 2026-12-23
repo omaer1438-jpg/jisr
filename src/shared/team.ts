@@ -5,8 +5,8 @@ import type { DuoKind, Lane, Profile, Settings, TeamMember } from './types'
 
 export const LANES: Lane[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
 export const MAX_MEMBERS = 8
-/** كم وكيل يشتغل في نفس اللحظة: كل واحد برنامج شغال على جهازك. */
-export const AT_ONCE = 3
+/** كم وكيل يشتغل في نفس اللحظة إذا ذاكرة جهازك شبه مليانة. غير كذا كلهم. */
+export const AT_ONCE_TIGHT = 3
 export const MAX_ROUNDS = 6
 export const MAX_ROLE = 40
 export const MAX_JOB = 2_000
@@ -58,6 +58,16 @@ export const PRESETS: Preset[] = [
     members: [
       { role: 'المصمم', job: 'صمّم المطلوب في ملف HTML واحد كامل، وطبّق ملاحظات الناقد.', reviews: false },
       { role: 'الناقد', job: 'انقد التصميم: الوضوح، والألوان، والخطوط، والمسافات، وهل يناسب الفكرة. ملاحظات محددة. إذا ممتاز اكتب: موافق', reviews: true }
+    ]
+  },
+  {
+    id: 'together',
+    label: 'كلهم يشتغلون معًا',
+    kind: 'parallel',
+    members: [
+      { role: 'المبرمج', job: 'ابنِ المنطق والبيانات والكود اللي ورا الواجهة.', reviews: false },
+      { role: 'الواجهة', job: 'ابنِ الواجهة والتصميم.', reviews: false },
+      { role: 'المختبِر', job: 'جهّز الاختبارات والحالات الصعبة، وجرّب الشغل أول بأول، واكتب كل مشكلة وخطواتها. إذا ما فيه مشاكل اكتب: موافق', reviews: true }
     ]
   },
   {
@@ -131,10 +141,11 @@ export function without(members: TeamMember[], gone: (m: TeamMember) => boolean)
 }
 
 /** وش يمنع البدء، أو null. */
-export function startProblem(members: TeamMember[]): string | null {
+export function startProblem(members: TeamMember[], kind: DuoKind = 'sequential'): string | null {
   const on = activeTeam(members)
   if (on.length === 0) return 'كل الوكلاء موقّفين. شغّل واحدًا على الأقل.'
-  if (on.every((m) => m.reviews)) return 'لازم وكيل واحد على الأقل يشتغل، مو كلهم مراجعين.'
+  // معًا: كل واحد يبدأ مهمته من أول لحظة، حتى المراجع. بالترتيب: المراجع ينتظر شغل أحد.
+  if (kind === 'sequential' && on.every((m) => m.reviews)) return 'لازم وكيل واحد على الأقل يشتغل، مو كلهم مراجعين.'
   return null
 }
 
@@ -160,10 +171,11 @@ export function withoutMember(members: TeamMember[], gone: number): TeamMember[]
     .map((m) => (m.hears ? { ...m, hears: m.hears.filter((x) => x !== gone).map((x) => (x > gone ? x - 1 : x)) } : m))
 }
 
-/** كم طلب بالأكثر: كل جولة للمنفذين، والمراجعون بعد كل جولة إلا الأخيرة (ومرة على الأقل). */
-export function requestsFor(members: Pick<TeamMember, 'reviews'>[], rounds: number): number {
+/** كم طلب بالأكثر. معًا: كلهم كل جولة. بالترتيب: كل جولة للمنفذين، والمراجعون بعد كل جولة إلا الأخيرة (ومرة على الأقل). */
+export function requestsFor(members: Pick<TeamMember, 'reviews'>[], rounds: number, kind: DuoKind = 'sequential'): number {
   const workers = members.filter((m) => !m.reviews).length
   const reviewers = members.length - workers
   if (reviewers === 0) return workers
+  if (kind === 'parallel') return rounds * members.length
   return rounds * workers + Math.max(1, rounds - 1) * reviewers
 }

@@ -2,7 +2,7 @@ import { app, BrowserWindow, Menu, nativeTheme, session } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { stopAll } from './chat'
-import { stopClaudeCode } from './claudeCode'
+import { stopClaudeCode, sweepClaude } from './claudeCode'
 import { stopAcp } from './acp'
 import { stopCodex } from './codex'
 import { closeDatabase, openDatabase } from './db'
@@ -94,6 +94,7 @@ if (!app.requestSingleInstanceLock()) {
     await seedDemo()
     removeEmptyThreads()
     sweepUploads()
+    sweepClaude()
     settleInterrupted()
     if (listGroups().length === 0) insertGroup('عام')
     syncGoogleChat()
