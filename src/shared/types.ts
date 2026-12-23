@@ -183,6 +183,7 @@ export interface ThreadDetail {
   messages: Message[]
   runs: Run[]
   busy: boolean
+  work: ThreadWork
 }
 
 export interface Settings {
@@ -271,8 +272,41 @@ export interface Approval {
   input: string
   /** تُسأل كل مرة: ما فيها «اسمح دائمًا». */
   once?: boolean
+  /** أمر في مجلد الشغل: تقدر تسمح بكل الأوامر هنا. */
+  canFull?: boolean
 }
-export type ApprovalAnswer = 'once' | 'always' | 'deny'
+/** full: كل الأوامر في مجلد شغل هذه المحادثة، من الآن. */
+export type ApprovalAnswer = 'once' | 'always' | 'full' | 'deny'
+
+/** ask: يسأل قبل كل شيء. edits: الملفات بدون سؤال. full: والأوامر بعد، إلا الخطرة. */
+export type WorkLevel = 'ask' | 'edits' | 'full'
+
+/** مجلد الشغل حق المحادثة، ومن يكمل إذا خلص الحد. */
+/** ملف في مجلد المشروع. ready: برنامج أو مستند جاهز، مو كود. */
+export interface OutputFile {
+  name: string
+  size: number
+  ready: boolean
+}
+
+/** اللي نزل. missed: ملفات كانت مقفولة أو اختفت، فما دخلت. */
+export interface SavedOutput {
+  name: string
+  missed: string[]
+}
+
+export interface ThreadWork {
+  folder: string | null
+  /** المجلد موجود على القرص. */
+  ready: boolean
+  level: WorkLevel
+  off: boolean
+  next: string | null
+  /** المجلد اللي اخترته انحذف أو انتقل. */
+  lost: boolean
+  /** ما لها مجلد خاص: تشتغل في المجلدات المسموحة من الإعدادات، وتسألك قبل كل تغيير. */
+  shared: boolean
+}
 
 export type FeatureKey = 'files' | 'terminal' | 'images' | 'video' | 'preview' | 'bridge' | 'obsidian'
 
@@ -366,6 +400,8 @@ export type JisrEvent =
   | { type: 'run'; run: Run }
   | { type: 'threads' }
   | { type: 'thread'; threadId: string }
+  /** مجلد شغل المحادثة أو صلاحيتها تغيّرت. */
+  | { type: 'work'; threadId: string; work: ThreadWork }
   /** عدّلت رسالة: هي وكل اللي بعدها انحذف. */
   | { type: 'cut'; threadId: string; seq: number }
   | { type: 'profiles' }
@@ -494,6 +530,21 @@ export interface JisrApi {
     inbox(): Promise<number>
     /** يسمح لكل الحسابات تقرأ مجلد مشروع المجموعة. */
     allowFolder(id: string): Promise<void>
+  }
+  work: {
+    /** مجلد جديد باسمه، أو بدون اسم: تختار مجلدًا موجودًا. null: ألغيت الاختيار. */
+    folder(threadId: string, name?: string): Promise<ThreadWork | null>
+    /** usual: ولكل محادثة جديدة بعد الآن. */
+    level(threadId: string, level: WorkLevel, usual?: boolean): Promise<ThreadWork>
+    /** صلاحية المحادثات الجديدة. */
+    usual(): Promise<WorkLevel>
+    off(threadId: string, off: boolean): Promise<ThreadWork>
+    /** ملفات المشروع: الجاهز أول ثم الأحدث. */
+    files(threadId: string): Promise<{ files: OutputFile[]; total: number }>
+    /** ينسخ ملفًا للتنزيلات، أو المشروع كامل ZIP إذا بدون اسم. يرجع اسمه هناك. */
+    save(threadId: string, name?: string): Promise<SavedOutput>
+    next(threadId: string, profileId: string | null): Promise<ThreadWork>
+    open(threadId: string): Promise<void>
   }
   threads: {
     list(groupId: string, offset: number, limit: number): Promise<ThreadSummary[]>

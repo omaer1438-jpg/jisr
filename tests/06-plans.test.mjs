@@ -264,12 +264,11 @@ test('«إذا خلصت انقل لـ @الثاني»: الأول يخلص، ث�
   assert.ok(c[1].prompt.includes('رد اشتراك one'))
 })
 
-test('«إذا خلص الحد انقل»: من الاشتراك إلى ChatGPT أو مفتاح Claude، وبين اشتراكين لا', async () => {
-  const [a, b, gpt] = await profiles()
+test('«إذا خلص الحد انقل»: من الاشتراك إلى ChatGPT أو مفتاح Claude تلقائيًا', async () => {
+  const [a, , gpt] = await profiles()
   await page.evaluate(() => window.jisr.profiles.add({ provider: 'anthropic', name: 'مفتاح', apiKey: 'sk-ant-api03-fallback-0000000000000' }))
   const key = await until(page, async () => (await window.jisr.profiles.list()).find((p) => p.name === 'مفتاح'))
   const set = (to) => page.evaluate(([from, to]) => window.jisr.routes.set({ from, to, then: 'wait' }).then(() => 'ok', (e) => e.message), [a.id, to])
-  assert.match(await set(b.id), /انقل بينهما أنت/)
   control({ limited: ['one@example.com'] })
   for (const [to, who] of [[key.id, 'Claude · مفتاح'], [gpt.id, 'ChatGPT · جي بي تي']]) {
     assert.equal(await set(to), 'ok')
@@ -283,9 +282,73 @@ test('«إذا خلص الحد انقل»: من الاشتراك إلى ChatGPT 
   assert.equal(await set(null), 'ok')
   await openSettings()
   const options = await page.locator('.card-table .table-row:not(.table-head)').first().locator('select').first().locator('option').allTextContents()
-  assert.deepEqual(options, ['ChatGPT · جي بي تي', 'Claude · مفتاح', 'لا شيء، انتظر'])
+  assert.deepEqual(options, ['Claude · الثاني (بضغطة منك)', 'ChatGPT · جي بي تي', 'Claude · مفتاح', 'لا شيء، انتظر'])
   await page.evaluate((id) => window.jisr.profiles.remove(id), key.id)
   await until(page, async () => (await window.jisr.profiles.list()).length === 3)
+})
+
+test('بين اشتراكين Claude: ما ينتقل وحده، وضغطة وحدة تكمل على الثاني وتبقى عليه، وترجع بنفس الطريقة', async () => {
+  const [a, b, gpt] = await profiles()
+  const rows = page.locator('.card-table .table-row:not(.table-head)')
+  await openSettings()
+  await rows.nth(0).locator('select').first().selectOption(b.id)
+  await rows.nth(1).locator('select').first().selectOption(a.id)
+  // «أوقف وأخبرني»: الانتظار في الاختبار يعيد المحاولة كل ٣٠٠ms فتختفي الأزرار لحظة
+  for (const i of [0, 1]) await rows.nth(i).locator('select').nth(1).selectOption('stop')
+  await until(page, async ([a, b]) => { const r = (await window.jisr.bootstrap()).routes; return r.some((x) => x.from === a && x.to === b && x.then === 'stop') && r.some((x) => x.from === b && x.to === a && x.then === 'stop') }, [a.id, b.id])
+  await newThread()
+  const active = () => page.evaluate(async () => (await window.jisr.bootstrap()).settings.activeProfileId)
+  await page.evaluate((id) => window.jisr.settings.set({ activeProfileId: id }), b.id)
+  await page.reload()
+  await newThread()
+
+  // «الثاني» خلص حدّه
+  control({ limited: ['two@example.com'] })
+  clearLog()
+  await sendMessage(page, 'اكتب خطة السفر')
+  await page.waitForSelector('.failed-card .card-actions')
+  await waitIdle(page)
+  await page.waitForTimeout(700)
+  assert.ok(calls().every((c) => c.email === 'two@example.com'), 'ما راح لـ«الأول» وحده')
+  const go = page.locator('.failed-card .card-actions .btn', { hasText: 'أكمل على' })
+  assert.deepEqual(await go.allTextContents(), ['أكمل على Claude · الأول', 'أكمل على ChatGPT · جي بي تي'])
+  assert.match(await go.first().getAttribute('class'), /btn-primary/)
+  await go.first().click()
+  await page.waitForFunction(() => document.querySelectorAll('.reply').length === 2)
+  await waitIdle(page)
+  assert.equal((await replies(page)).at(-1).who, 'Claude · الأول')
+  const moved = calls().at(-1)
+  assert.equal(moved.email, 'one@example.com')
+  assert.ok(moved.prompt.includes('اكتب خطة السفر'), 'السياق وصل')
+  assert.equal(await until(page, async () => (await window.jisr.bootstrap()).settings.activeProfileId), a.id)
+  assert.equal((await page.evaluate(() => window.jisr.jobs.list())).length, 0, 'ما بقت تكملة معلقة')
+
+  // الرسالة الجاية تروح للحساب الجديد على طول
+  await say('كمّل الباقي')
+  assert.equal(calls().at(-1).email, 'one@example.com')
+  // السياق عند «الأول»: يا إنه يكمل نفس جلسته، يا إن المحادثة انرسلت كاملة
+  const flag = (c, name) => (c.args.includes(name) ? c.args[c.args.indexOf(name) + 1] : null)
+  const next = calls().at(-1)
+  const kept = flag(next, '--resume')
+  assert.ok(kept ? kept === flag(moved, '--session-id') : next.prompt.includes('اكتب خطة السفر'), 'السياق ما ضاع')
+
+  // والعكس: «الأول» يخلص ويرجع لـ«الثاني»
+  control({ limited: ['one@example.com'] })
+  await sendMessage(page, 'وأضف الميزانية')
+  await page.waitForSelector('.failed-card .card-actions')
+  await waitIdle(page)
+  await page.getByRole('button', { name: 'أكمل على Claude · الثاني' }).click()
+  await page.waitForFunction(() => [...document.querySelectorAll('.reply')].at(-1)?.textContent.includes('two'))
+  await waitIdle(page)
+  assert.equal((await replies(page)).at(-1).who, 'Claude · الثاني')
+  const back = calls().at(-1)
+  assert.equal(back.email, 'two@example.com')
+  for (const t of ['اكتب خطة السفر', 'كمّل الباقي', 'وأضف الميزانية']) assert.ok(back.prompt.includes(t), `وصل «${t}» للثاني`)
+  assert.equal(await active(), b.id)
+  control({})
+  await page.evaluate((ids) => Promise.all(ids.map((from) => window.jisr.routes.set({ from, to: null, then: 'wait' }))), [a.id, b.id])
+  await page.evaluate((id) => window.jisr.settings.set({ activeProfileId: id }), a.id)
+  await page.reload()
 })
 
 test('الإضافات: الموصلات، البحث، التركيب، الإيقاف، الحذف، وفشل التركيب', async () => {
@@ -353,7 +416,7 @@ test('الأدوات: ما تشتغل إلا إذا فعّلتها، وكل أد
   }
   let t = await ask('ارفض')
   assert.equal(t.decision.behavior, 'deny')
-  assert.deepEqual([t.hi, t.note, t.tools, t.origin, t.guess], ['2025-11-25', 202, ['approve', 'generate_image'], 403, 403])
+  assert.deepEqual([t.hi, t.note, t.tools, t.origin, t.guess], ['2025-11-25', 202, ['approve', 'list_files', 'read_file', 'search_files', 'write_file', 'edit_file', 'git_info', 'run_command', 'generate_image'], 403, 403])
   assert.match((await replies(page)).at(-1).text, /^أجهّز الإيميل\.\s+استخدم Gmail · send message\s+تمام، ما أرسلته\.$/)
   assert.equal((await ask(null)).decision.behavior, 'deny', 'Escape يرفض')
   t = await ask('اسمح هذه المرة')

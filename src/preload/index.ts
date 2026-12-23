@@ -84,6 +84,16 @@ const api: JisrApi = {
     inbox: () => call('groups:inbox'),
     allowFolder: (id) => call('groups:allowFolder', id)
   },
+  work: {
+    folder: (threadId, name) => call('work:folder', threadId, name),
+    level: (threadId, level, usual) => call('work:level', threadId, level, usual),
+    usual: () => call('work:usual'),
+    off: (threadId, off) => call('work:off', threadId, off),
+    next: (threadId, profileId) => call('work:next', threadId, profileId),
+    files: (threadId) => call('work:files', threadId),
+    save: (threadId, name) => call('work:save', threadId, name),
+    open: (threadId) => call('work:open', threadId)
+  },
   threads: {
     list: (groupId, offset, limit) => call('threads:list', groupId, offset, limit),
     get: (id) => call('threads:get', id),

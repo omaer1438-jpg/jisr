@@ -8,6 +8,7 @@ import { UserError } from './errors'
 import { emit } from './events'
 import { serveMcp, type McpTool } from './mcp'
 import { getMeta, setMeta } from './repo'
+import { setLevel, workOf } from './work'
 import type { ToolAnswer, Toolbox } from './tools'
 
 // موافقتك قبل أي أداة: Claude Code يسأل جسر عبر خادم MCP صغير على هذا الجهاز فقط (127.0.0.1)،
@@ -31,6 +32,8 @@ interface Run {
 interface Pending {
   approval: Approval
   settle: (allow: boolean) => void
+  /** لسه يغطيه السماح الكامل؟ المجلد ممكن تغيّر وهو ينتظر. */
+  covered?: () => boolean
 }
 
 const runs = new Map<string, Run>()
@@ -54,7 +57,7 @@ export function forgetAllowed(profileId: string): void {
 }
 
 /** يسألك ويرجع جوابك. بدون جواب، أو إذا وقف الرد: الرفض. */
-export function askApproval(q: Omit<Approval, 'id'>, signal?: AbortSignal): Promise<boolean> {
+export function askApproval(q: Omit<Approval, 'id'>, signal?: AbortSignal, covered?: () => boolean): Promise<boolean> {
   if (!q.once && allowed(q.profileId).includes(q.tool)) return Promise.resolve(true)
   if (signal?.aborted) return Promise.resolve(false)
   return new Promise((resolve) => {
@@ -70,7 +73,7 @@ export function askApproval(q: Omit<Approval, 'id'>, signal?: AbortSignal): Prom
     }
     signal?.addEventListener('abort', refuse, { once: true })
     const input = q.input.length > 20_000 ? `${q.input.slice(0, 20_000)}…\n\n(النص أطول من كذا: ${q.input.length} حرف، وباقيه ما يظهر هنا)` : q.input
-    pending.set(id, { settle, approval: { ...q, id, input } })
+    pending.set(id, { settle, covered, approval: { ...q, id, input } })
     publish()
   })
 }
@@ -81,6 +84,14 @@ export function answerApproval(id: string, answer: ApprovalAnswer): void {
   if (answer === 'always' && !p.approval.once) {
     const { profileId, tool } = p.approval
     setMeta(allowKey(profileId), JSON.stringify([...new Set([...allowed(profileId), tool])]))
+  }
+  if (answer === 'full') {
+    if (!p.approval.canFull || !p.covered?.()) throw new UserError('ما يصير السماح الكامل لهذا الطلب.')
+    const { threadId } = p.approval
+    setLevel(threadId, 'full', false)
+    emit({ type: 'work', threadId, work: workOf(threadId) })
+    // طلبات ثانية من نفس المحادثة تنتظر نفس الجواب.
+    for (const [other, x] of [...pending]) if (other !== id && x.approval.threadId === threadId && x.approval.canFull && x.covered?.()) x.settle(true)
   }
   p.settle(answer !== 'deny')
 }

@@ -281,7 +281,7 @@ async function run(name: string, args: Input, signal: AbortSignal): Promise<stri
     touchThread(t.id)
     emit({ type: 'message', message: user })
     emit({ type: 'threads' })
-    const r = await generate({ threadId: t.id, profile, work })
+    const r = await generate({ threadId: t.id, profile, work, outside: true })
     if (!r.ok) throw new UserError(r.message.error ?? 'The account stopped before answering.')
     return `${r.message.content}\n\n(conversation ${t.id})`
   } finally {

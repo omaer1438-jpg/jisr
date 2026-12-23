@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, parse, relative, sep, isAbsolute } from 'node:path'
@@ -54,14 +55,29 @@ export const pluginsDir = (): string => join(homedir(), 'Jisr', 'plugins')
 export const claudeDir = (): string => join(homedir(), 'Jisr', 'claude')
 
 /** المجلدات المسموحة الموجودة الآن. */
-export const folders = (): string[] => read<string[]>('folders', []).filter((f) => existsSync(f))
+export const folders = (): string[] => {
+  const here = workspace()
+  const list = read<string[]>('folders', []).filter((f) => existsSync(f))
+  return here && existsSync(here) ? [here, ...list.filter((f) => f !== here)] : list
+}
 
-export function addFolder(path: string): void {
+const current = new AsyncLocalStorage<string>()
+/** مجلد شغل المحادثة اللي تشتغل أدواتها الآن. هو الأول بين المجلدات المسموحة. */
+export const workspace = (): string | null => current.getStore() ?? null
+export const inWorkspace = <T>(folder: string | null, use: () => T): T => (folder ? current.run(folder, use) : use())
+
+/** مجلد يصلح نفتحه للحسابات؟ يرجع مساره الحقيقي. */
+export function checkFolder(path: string): string {
   if (!statSync(path).isDirectory()) throw new UserError('اختر مجلدًا.')
   const real = realpathSync.native(path)
   if (real === parse(real).root) throw new UserError('هذا القرص كامل. اختر مجلدًا داخله.')
   if (inside(real, realpathSync.native(homedir()))) throw new UserError('هذا المجلد فيه كل ملفاتك الشخصية. اختر مجلد المشروع نفسه.')
   if (offLimits(real)) throw new UserError('هذا المجلد فيه بيانات دخول أو بيانات جسر، فما ينفتح لأي حساب.')
+  return real
+}
+
+export function addFolder(path: string): void {
+  const real = checkFolder(path)
   if (!folders().includes(real)) setMeta('folders', JSON.stringify([...folders(), real]))
 }
 

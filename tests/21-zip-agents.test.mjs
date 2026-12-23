@@ -104,7 +104,7 @@ test('ترفق ZIP: بطاقة وحدة بعدد ملفاته، والرسالة
   assert.match(text, /ابنِ تطبيق مواعيد هادئ/, 'البرومبت مقروء بدون ما يطلبه')
   assert.match(text, /kit\/node_modules\/ — 30 files/, 'المجلدات الكبيرة عددها بس')
   assert.ok(!text.includes('secret-123') && !text.includes('سطر طويل'))
-  assert.deepEqual(tools.map((t) => t.name).filter((n) => n.startsWith('zip_')).sort(), ['zip_list', 'zip_look', 'zip_read', 'zip_search'], 'والحساب بدون أدوات مفعّلة يقدر يستكشفه')
+  assert.deepEqual(tools.map((t) => t.name).filter((n) => n.startsWith('zip_')).sort(), ['zip_extract', 'zip_list', 'zip_look', 'zip_read', 'zip_search'], 'يستكشفه ويفكه في مجلد المحادثة')
   assert.equal(await page.locator('.msg-user .sent-file').count(), 1)
   zipThread = await page.evaluate(() => JSON.parse(localStorage.getItem('jisr.ui')).activeThreadId)
 })

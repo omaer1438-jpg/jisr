@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { contrastFailures } from './helpers/checks.mjs'
-import { ID, mainErrors, replies, sendMessage, sleep, startJisr, until, waitIdle } from './helpers/app.mjs'
+import { ID, lastChat, mainErrors, replies, sendMessage, sleep, startJisr, until, waitIdle } from './helpers/app.mjs'
 
 const helper = (name) => fileURLToPath(new URL(`./helpers/${name}`, import.meta.url))
 const box = realpathSync.native(mkdtempSync(join(tmpdir(), 'jisr-extras-')))
@@ -71,11 +71,12 @@ async function ask(text, answer) {
   return { text: (await last()).text, shown }
 }
 
-test('بدون مجلد: ما فيه أدوات ملفات ولا طرفية', async () => {
+test('بدون مجلد من الإعدادات: الأدوات تشتغل في مجلد المحادثة نفسها', async () => {
   await fresh()
   await active(ID.cw)
   await ask('السلام عليكم')
-  assert.deepEqual((j.mock.chats().at(-1).body.tools ?? []).map((t) => t.name), ['generate_image'])
+  assert.deepEqual((j.mock.chats().at(-1).body.tools ?? []).map((t) => t.name), ['list_files', 'read_file', 'search_files', 'write_file', 'edit_file', 'git_info', 'run_command', 'generate_image'])
+  assert.match(lastChat(j.mock, 'anthropic').system, /Jisr[\\/]projects/)
   const x = await extras()
   assert.deepEqual([x.folders, x.videoKey, typeof x.imageAccount], [[], false, 'string'])
 })

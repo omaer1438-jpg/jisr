@@ -67,7 +67,7 @@ export function render(turns: Turn[], target: Provider): ChatMessage[] {
 }
 
 /** التعليمات الخفية: ملاحظة جسر، ثم العامة، ثم المجموعة، ثم الأمر السريع. */
-export function systemFor(profile: Profile, groupId: string | null, command?: string): string {
+export function systemFor(profile: Profile, groupId: string | null, command?: string, work = ''): string {
   const name = providerName[profile.provider]
   const other = profile.provider === 'anthropic' ? 'ChatGPT' : 'Claude'
   const note =
@@ -83,7 +83,7 @@ export function systemFor(profile: Profile, groupId: string | null, command?: st
   const project = group?.folder
     ? `This conversation belongs to the user's code project «${group.name}» in the folder ${group.folder}. When the user asks about the project, its files are there (you can read them only if that folder is in the allowed folders).`
     : ''
-  return [note, project, getSettings().globalPrompt.trim(), group?.prompt.trim() ?? '', command?.trim() ?? ''].filter(Boolean).join('\n\n')
+  return [note, work, project, getSettings().globalPrompt.trim(), group?.prompt.trim() ?? '', command?.trim() ?? ''].filter(Boolean).join('\n\n')
 }
 
 export const estimateTokens = (text: string): number => Math.ceil(text.length / 2.5) + countImages(text) * IMAGE_TOKENS

@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { statSync } from 'node:fs'
 import { UserError } from '../errors'
-import { folders } from '../features'
+import { folders, workspace } from '../features'
 import { locate, shown } from './files'
 import { text, visible, type Tool } from './types'
 
@@ -95,12 +95,14 @@ function folderOf(raw: unknown): string {
     return path
   }
   const all = folders()
+  const here = workspace()
+  if (here) return locate(here)
   if (all.length === 1) return locate(all[0])
   throw new UserError(all.length ? `Choose a folder: ${all.join(', ')}` : 'No folder is allowed yet. The user can add one in Jisr settings.')
 }
 
 // إعدادات المشروع ما تقدر تشغّل برنامجًا ثانيًا أثناء القراءة.
-const GIT = ['--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', '-c', 'color.ui=false']
+const GIT = ['--no-pager', '-c', 'safe.bareRepository=explicit', '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', '-c', 'color.ui=false']
 const ONLY = ['--', '.', ':(exclude,glob)**/.env*']
 
 export const terminalTools: Tool[] = [
@@ -135,14 +137,14 @@ export const terminalTools: Tool[] = [
   {
     name: 'run_command',
     description:
-      `Run a command in a terminal inside an allowed folder. The user reads and approves every command. ` +
+      `Run a command in a terminal inside an allowed folder. The user may have to approve it first. ` +
       (WIN ? 'The shell is Windows PowerShell 5.1: chain with ";" (no "&&"). ' : 'The shell is /bin/sh. ') +
-      'No interactive programs. Do not start servers that never exit.',
+      'No interactive programs. To open a window or start a server, use Start-Process so the command itself ends.',
     schema: {
       type: 'object',
       properties: {
         command: { type: 'string' },
-        folder: { type: 'string', description: 'Where to run. Not needed when only one folder is allowed.' },
+        folder: { type: 'string', description: 'Where to run. Default: the project folder.' },
         timeout_seconds: { type: 'integer', description: 'Default 120, at most 600.' }
       },
       required: ['command']
@@ -157,6 +159,7 @@ export const terminalTools: Tool[] = [
       const seconds = Math.min(600, Math.max(1, Number(i['timeout_seconds'] ?? 120)))
       return {
         consent: 'each',
+        grant: { kind: 'command', at: cwd, command },
         preview: `${command}\n\nفي المجلد: ${cwd}`,
         run: async () => {
           const script = `$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; $OutputEncoding=[Text.Encoding]::UTF8\n${command}\nif ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }`

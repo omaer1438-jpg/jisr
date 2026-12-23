@@ -309,7 +309,7 @@ function RoutesTable() {
       </div>
       {profiles.map((p) => {
         const route = routes.find((r) => r.from === p.id)
-        const options = profiles.filter((x) => canTakeOver(p, x))
+        const options = profiles.filter((x) => x.id !== p.id)
         const to = route?.to ?? ''
         const then = route?.then ?? 'wait'
         return (
@@ -324,6 +324,7 @@ function RoutesTable() {
                 {options.map((o) => (
                   <option key={o.id} value={o.id}>
                     {profileLabel(o)}
+                    {canTakeOver(p, o) ? '' : ' (بضغطة منك)'}
                   </option>
                 ))}
                 <option value="">لا شيء، انتظر</option>
@@ -339,9 +340,10 @@ function RoutesTable() {
           </div>
         )
       })}
-      {!profiles.some((p) => profiles.some((x) => canTakeOver(p, x))) && (
+      {profiles.length === 1 && <p className="table-note">أضف حسابًا ثانيًا ليظهر هنا بديلًا.</p>}
+      {profiles.some((p) => profiles.some((x) => x.id !== p.id && !canTakeOver(p, x))) && (
         <p className="table-note">
-          التحويل يكون بين Claude و ChatGPT، أو من اشتراك إلى مفتاح API. أضف واحدًا منها ليظهر هنا بديلًا. بين اشتراكين Claude تنقل أنت بـ Ctrl+1 و Ctrl+2.
+          «بضغطة منك»: ما ينتقل وحده بين حسابين من نفس الشركة ونفس النوع، لأن الالتفاف على الحد ممكن يوقف حسابك عندهم. يطلع لك زر في المحادثة، وضغطة وحدة تكمل. وإذا تبي ينتقل بدون ضغطة، اختر حسابًا من شركة ثانية.
         </p>
       )}
     </Card>

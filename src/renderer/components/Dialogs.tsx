@@ -6,6 +6,7 @@ import { toolLabel } from '../../shared/rules'
 import type { Approval, ApprovalAnswer, Schedule, SearchHit } from '../../shared/types'
 import { num, profileLabel, providerColor } from '../format'
 import { AddAccount } from './AddAccount'
+import { FilesPanel, WorkPanel } from './Work'
 
 /* ───────── أساس النافذة المنبثقة ───────── */
 
@@ -110,6 +111,20 @@ function Current({ dialog, close }: { dialog: NonNullable<Dialog>; close: () => 
       </Modal>
     )
   }
+  if (dialog.type === 'work') {
+    return (
+      <Modal title="المشروع" onClose={close}>
+        <WorkPanel onDone={close} />
+      </Modal>
+    )
+  }
+  if (dialog.type === 'files') {
+    return (
+      <Modal title="ملفات المشروع" onClose={close}>
+        <FilesPanel onDone={close} />
+      </Modal>
+    )
+  }
   if (dialog.type === 'job') return <JobDialog onClose={close} />
   if (dialog.type === 'text') return <TextDialog {...dialog} onClose={close} />
   return <ConfirmDialog {...dialog} onClose={close} />
@@ -173,6 +188,11 @@ function ApprovalDialog({ a }: { a: Approval }) {
   const toast = useStore((s) => s.toast)
   const profile = useStore((s) => s.profiles.find((p) => p.id === a.profileId))
   const [working, setWorking] = useState(false)
+  const other = useStore((s) => !!a.threadId && s.activeThreadId !== a.threadId)
+  const [title, setTitle] = useState('')
+  useEffect(() => {
+    if (other) void api.threads.get(a.threadId).then((d) => setTitle(d.thread.title), () => undefined)
+  }, [other, a.threadId])
   const answer = async (value: ApprovalAnswer) => {
     setWorking(true)
     try {
@@ -184,7 +204,7 @@ function ApprovalDialog({ a }: { a: Approval }) {
   return (
     <Modal title="تسمح لهذه الأداة؟" onClose={() => void answer('deny')}>
       <p className="modal-text">
-        {profile ? profileLabel(profile) : a.profileId === 'bridge' ? 'Claude Code في VS Code' : 'الحساب'} يبي يستخدم <bdi className="approval-tool">{toolLabel(a.tool)}</bdi> بهذي البيانات:
+        {profile ? profileLabel(profile) : a.profileId === 'bridge' ? 'Claude Code في VS Code' : 'الحساب'} يبي يستخدم <bdi className="approval-tool">{toolLabel(a.tool)}</bdi> بهذي البيانات{other && <>، من محادثة ثانية{title && <>: «<bdi>{title}</bdi>»</>}</>}:
       </p>
       <pre className="approval-input" dir="auto" tabIndex={0}>
         {a.input.split('\n').map((l, i) => (
@@ -197,6 +217,11 @@ function ApprovalDialog({ a }: { a: Approval }) {
         <button className="btn btn-primary" disabled={working} onClick={() => void answer('once')}>
           اسمح هذه المرة
         </button>
+        {a.canFull && (
+          <button className="btn" disabled={working} onClick={() => void answer('full')}>
+            {other ? 'اسمح بكل أوامر تلك المحادثة ولا تسألني' : 'اسمح بكل الأوامر هنا ولا تسألني'}
+          </button>
+        )}
         {!a.once && (
           <button className="btn" disabled={working} onClick={() => void answer('always')}>
             اسمح دائمًا لهذه الأداة

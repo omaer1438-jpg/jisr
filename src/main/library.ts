@@ -6,6 +6,7 @@ import { all, get, now, run, transaction, uuid } from './db'
 import { UserError } from './errors'
 import { discardUploads, uploadsIn } from './media'
 import { addFolder } from './features'
+import { forgetWork } from './work'
 import { getGroup, getThread, insertGroup, insertThread, listGroups, NEW_TITLE } from './repo'
 
 // المجموعات والمحادثات: إنشاء، تسمية، حذف، دمج، بحث.
@@ -93,6 +94,7 @@ export function removeThread(id: string): void {
     run('UPDATE jobs SET thread_id = NULL WHERE thread_id = :id', { id })
     run('DELETE FROM threads WHERE id = :id', { id })
   })
+  forgetWork(id)
   discardUploads(uploads)
 }
 

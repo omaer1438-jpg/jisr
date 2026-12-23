@@ -567,7 +567,8 @@
   color: var(--text);
 }
 
-.active-account {
+.active-account,
+.work-btn {
   height: 32px;
   min-width: 0;
   padding: 0 var(--s-12);
@@ -578,6 +579,134 @@
   gap: var(--s-8);
   font-size: var(--t-13);
   white-space: nowrap;
+}
+
+/* المشروع: وين يبني الحساب برنامجك */
+.work-btn {
+  cursor: pointer;
+}
+
+.work-name {
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.work-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-16);
+}
+
+.work-panel .modal-text {
+  margin: 0;
+}
+
+.work-where {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-8);
+  font-size: var(--t-13);
+}
+
+.work-path {
+  font-family: var(--font-mono, monospace);
+  overflow-wrap: anywhere;
+}
+
+.work-new {
+  display: flex;
+  gap: var(--s-8);
+}
+
+.work-levels {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-12);
+}
+
+.work-levels legend,
+.work-next > span {
+  padding: 0;
+  margin-bottom: var(--s-8);
+  font-size: var(--t-13);
+  color: var(--text-muted);
+}
+
+.work-usual {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-8);
+  margin: 0;
+}
+
+.work-level {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-8);
+  cursor: pointer;
+}
+
+.work-level input {
+  margin-top: 5px;
+  accent-color: var(--accent, var(--chatgpt));
+}
+
+.work-level small {
+  display: block;
+  font-size: var(--t-13);
+  color: var(--text-muted);
+}
+
+.work-next {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ملفات المشروع */
+.out-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.out-files li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  min-height: 36px;
+  font-size: var(--t-13);
+}
+
+.out-files bdi {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  color: var(--text-muted);
+}
+
+.out-files .out-ready bdi {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.out-note {
+  margin: 0;
+  font-size: var(--t-13);
+}
+
+.out-btn {
+  margin-top: var(--s-12);
 }
 
 /* النموذج والجهد من مربع الكتابة */

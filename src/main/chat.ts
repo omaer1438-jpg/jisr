@@ -2,6 +2,8 @@ import type { Lane, Message, Profile, Provider } from '../shared/types'
 import { ownWords, splitAttachments } from '../shared/attachments'
 import { findMentions } from '../shared/mentions'
 import { canTakeOver, effortOf, withOwn } from '../shared/rules'
+import { handoffIn } from '../shared/handoff'
+import { setNext, workNote, workOf } from './work'
 import { SessionLost, SignedOut } from './claudeCode'
 import { all, get, run, transaction, uuid } from './db'
 import { fitToWindow, providerName, render, systemFor, threadTurns, type Turn } from './context'
@@ -87,6 +89,10 @@ export interface ReplyOptions {
   turns?: Turn[]
   /** ملاحظة تُضاف في آخر السياق ولا تُحفظ. */
   trailingUser?: string
+  /** جزء من trailingUser يخص هذا الحساب بس: وش يصير إذا وقف. */
+  promise?: string
+  /** السؤال جاي من برنامج ثاني عبر الجسر: بدون أدوات مجلد المحادثة. */
+  outside?: boolean
   command?: string
   auto?: boolean
   handoffFrom?: string | null
@@ -164,11 +170,13 @@ export async function generate(o: ReplyOptions): Promise<Outcome> {
     const apiKey = plan ? profile.id : await readKey(profile.id)
     if (!apiKey) throw new UserError('ما فيه مفتاح محفوظ لهذا الحساب. أضفه من الإعدادات.')
     const thread = getThread(o.threadId)
-    const system = systemFor(profile, thread?.groupId ?? null, o.command)
     let turns = o.turns ?? threadTurns(o.threadId, msg.seq)
     if (o.trailingUser) turns = [...turns, { role: 'user', content: o.trailingUser, provider: null, seq: msg.seq }]
     const info = profile.models.find((m) => m.id === profile.model)
     const apps = await codexAppTools(profile)
+    const toolbox = openToolbox({ threadId: o.threadId, profileId: profile.id, signal: controller.signal, outside: o.outside }, apps)
+    const chatOnly = plan && profile.provider === 'meta'
+    const system = systemFor(profile, thread?.groupId ?? null, o.command, o.outside ? '' : workNote(o.threadId, toolbox?.specs.map((t) => t.name) ?? [], chatOnly))
     const effort = effortOf(profile)
     if (controller.signal.aborted) throw new AbortedError()
     const request = {
@@ -179,7 +187,7 @@ export async function generate(o: ReplyOptions): Promise<Outcome> {
       maxOutput: info?.maxOutput ?? null,
       system,
       signal: controller.signal,
-      toolbox: openToolbox({ threadId: o.threadId, profileId: profile.id, signal: controller.signal }, apps),
+      toolbox,
       onToken: (t: string) => {
         text += t
         emitDelta(msg.id, o.threadId, t)
@@ -310,6 +318,17 @@ export function cancelResume(threadId: string): void {
   if (run("DELETE FROM jobs WHERE kind = 'resume' AND thread_id = :threadId", { threadId }) > 0) emit({ type: 'jobs' })
 }
 
+/** حساب وقف وسط شغل في المجلد: اللي بعده يكمل من نفس المكان بدل ما يبدأ من جديد. */
+function pickUp(threadId: string, from: Profile | null, stopped: Message): string | undefined {
+  const { folder, ready, off } = workOf(threadId)
+  if (!ready || off) return undefined
+  const said = stopped.content.trim()
+  return (
+    `[جسر] ${from ? `حساب «${from.name}»` : 'الحساب السابق'} وقف وسط الشغل، وملفاته باقية في ${folder}. شف JISR-PROGRESS.md وحالة الملفات أولًا، وكمّل من حيث وقف، ولا تبدأ من جديد.` +
+    (said ? `\n\nآخر ما كتبه قبل ما يوقف:\n${said.slice(-4000)}` : '')
+  )
+}
+
 /** يرد الحساب؛ وإذا توقف يتبع قاعدتك: البديل، ثم الانتظار أو الإيقاف. */
 export async function replyWithFallback(o: ReplyOptions): Promise<Outcome> {
   const first = await generate(o)
@@ -318,10 +337,14 @@ export async function replyWithFallback(o: ReplyOptions): Promise<Outcome> {
   const settings = getSettings()
   const route = routeFor(o.profile.id)
   const then = route?.then ?? 'wait'
-  const alt = route?.to ? getProfile(route.to) : null
-  // لخطوة واحدة فقط، ولا تحويل تلقائي بين اشتراكين من نفس المزوّد.
-  if (alt && canTakeOver(o.profile, alt) && settings.autoFallback) {
-    const second = await generate({ ...o, profile: alt, auto: true, handoffFrom: o.profile.id })
+  // اللي طلبته لهذه المحادثة («إذا وقف رح لـ…») قبل قاعدة الإعدادات.
+  const here = workOf(o.threadId).next
+  const own = here && here !== o.profile.id ? here : null
+  const alt = own || route?.to ? getProfile(own ?? route!.to!) : null
+  // لخطوة واحدة فقط. وبين اشتراكين من نفس المزوّد ما ينتقل وحده: البطاقة تعرضه لك زرًا.
+  if (alt && canTakeOver(o.profile, alt) && (settings.autoFallback || own)) {
+    const trailingUser = [o.promise ? o.trailingUser?.replace(o.promise, '').trim() : o.trailingUser, pickUp(o.threadId, o.profile, first.message)].filter(Boolean).join('\n\n') || undefined
+    const second = await generate({ ...o, trailingUser, profile: alt, auto: true, handoffFrom: o.profile.id })
     if (second.ok || o.work.cancelled) return second
     // البديل ما قدر يكمل: نرجع للحساب الأصلي أول ما يرجع (إذا كانت القاعدة «انتظر وكمّل»).
     if (then === 'wait' && settings.resumeWhenBack) scheduleResume(o.threadId, o.profile, first.stop, first.message)
@@ -407,8 +430,35 @@ export function sameAsk(threadId: string, profile: Profile, beforeSeq = Number.M
   const { words } = ownWords(list[at].content)
   const done = list.slice(at + 1).filter((m) => m.role === 'assistant' && (m.status === 'done' || m.status === 'stopped') && m.profileId !== profile.id).at(-1)
   const prev = done?.profileId ? getProfile(done.profileId) : null
-  const many = findMentions(words, listProfiles().map((p) => p.name)).length > 1
-  return { command: commandIn(words), trailingUser: prev && many ? yourTurn(prev, profile, [prev, profile]) : undefined }
+  const all = listProfiles()
+  const many = findMentions(handoffIn(words, undefined, all)?.rest ?? words, all.map((p) => p.name)).length > 1
+  const stopped = list.at(-1)
+  const rest = stopped?.role === 'assistant' && (stopped.status === 'error' || stopped.status === 'waiting') ? pickUp(threadId, stopped.profileId ? getProfile(stopped.profileId) : null, stopped) : undefined
+  const turn = prev && many ? yourTurn(prev, profile, [prev, profile]) : undefined
+  return { command: commandIn(words), trailingUser: [turn, rest].filter(Boolean).join('\n\n') || undefined }
+}
+
+/** اللي يردون الآن، والبديل إذا قلت «إذا وقف اليوسج رح لـ…». اللي مذكور في الشرط بس ما يرد الآن. */
+function plannedTargets(text: string, activeId: string, threadId: string): { targets: Profile[]; plan: Profile | null } {
+  const all = listProfiles()
+  const at = all.find((p) => p.id === activeId)
+  const first = handoffIn(text, at, all)
+  const targets = resolveTargets(first?.rest ?? text, activeId, threadId)
+  // البديل يتحدد حسب اللي بيشتغل فعلًا، مو المختار تحت.
+  return { targets, plan: first ? (handoffIn(text, targets.at(-1), all)?.to ?? null) : null }
+}
+
+/** يحفظ البديل ويقول للحساب وش بيصير، عشان ما يقول لك «ما أقدر أنقل». */
+function keepPlan(threadId: string, to: Profile, targets: Profile[]): string {
+  setNext(threadId, to.id)
+  emit({ type: 'work', threadId, work: workOf(threadId) })
+  const from = targets.filter((p) => p.id !== to.id)
+  const auto = from.every((p) => canTakeOver(p, to))
+  const name = `${providerName[to.provider]} · ${to.name}`
+  toast(auto ? `حفظت: إذا خلص الحد في هذه المحادثة يكمل ${name} وحده.` : `حفظت: إذا خلص الحد يطلع لك زر «أكمل على ${name}». بين حسابين من نفس الشركة لازم ضغطتك.`)
+  return auto
+    ? `[جسر] طلب المستخدم عن انتهاء الحد محفوظ في جسر: إذا وقف حسابك يكمل ${name} تلقائيًا في نفس المجلد. ما يحتاج تسوي شيئًا.`
+    : `[جسر] طلب المستخدم عن انتهاء الحد محفوظ في جسر: إذا وقف حسابك يطلع له زر واحد يكمل على ${name} من نفس المكان. ما يحتاج تسوي شيئًا.`
 }
 
 export function send(input: { threadId: string; text: string; before?: string; profileId: string }): void {
@@ -416,11 +466,13 @@ export function send(input: { threadId: string; text: string; before?: string; p
   if (!thread) throw new UserError('المحادثة غير موجودة.')
   // الذكر والأوامر من كلامك أنت بس، مو من داخل ملف أو محادثة مرفقة.
   const { text, content, title } = validText(input.text, input.before)
-  const targets = resolveTargets(text, input.profileId, thread.id)
+  const { targets, plan } = plannedTargets(text, input.profileId, thread.id)
   const command = commandIn(text)
   const w = begin(thread.id)
+  let promise: string | undefined
   try {
     cancelResume(thread.id)
+    if (plan) promise = keepPlan(thread.id, plan, targets)
     const user = insertMessage({ threadId: thread.id, role: 'user', content, profileId: targets[0].id })
     setTitleIfNew(thread.id, title)
     touchThread(thread.id)
@@ -442,11 +494,12 @@ export function send(input: { threadId: string; text: string; before?: string; p
           profile: targets[i],
           work: w,
           command,
-          trailingUser: prev
+          trailingUser: [prev
             ? yourTurn(prev, targets[i], targets)
             : next
               ? `[جسر] أنت ${called(targets[i], targets)}. سوّ الجزء الخاص بك فقط؛ بعد ما تخلص ينقل جسر المحادثة تلقائيًا إلى ${called(next, targets)}.`
-              : undefined
+              : undefined, promise].filter(Boolean).join('\n\n') || undefined,
+          promise
         })
       }
     } finally {
@@ -470,7 +523,7 @@ export function edit(input: { id: string; text: string; before?: string; profile
   if (isBusy(m.threadId)) throw new UserError('في رد شغال الآن في هذه المحادثة. انتظره أو أوقفه.')
   // كل اللي ممكن يرفض الإرسال ينفحص قبل الحذف.
   const { text } = validText(input.text, input.before)
-  resolveTargets(text, input.profileId, m.threadId)
+  plannedTargets(text, input.profileId, m.threadId)
   const at = { threadId: m.threadId, seq: m.seq }
   const uploads = uploadsIn('thread_id = :threadId AND seq >= :seq', at)
   transaction(() => {
@@ -505,11 +558,23 @@ export function retry(input: { threadId: string; profileId: string; replace?: st
   const old = input.replace ? getMessage(input.replace) : null
   if (input.replace && (!old || old.threadId !== thread.id || old.role !== 'assistant' || old.runId || listMessages(thread.id).at(-1)?.id !== old.id)) throw new UserError('يتبدّل آخر رد في المحادثة بس.')
   const w = begin(thread.id)
+  const waited = get<{ profile_id: string | null; next_run: number; status: string }>("SELECT profile_id, next_run, status FROM jobs WHERE kind = 'resume' AND thread_id = :id", { id: thread.id })
   cancelResume(thread.id)
   void (async () => {
     try {
       if (old) await replaceReply(old, profile, w)
-      else await replyWithFallback({ threadId: thread.id, profile, work: w, ...sameAsk(thread.id, profile) })
+      else {
+        const out = await replyWithFallback({ threadId: thread.id, profile, work: w, ...sameAsk(thread.id, profile) })
+        // نقلت لحساب وما قدر يكمل: الحساب الأول يبقى ينتظر دوره مثل ما كان.
+        const first = waited?.profile_id && waited.profile_id !== profile.id ? getProfile(waited.profile_id) : null
+        if (!out.ok && !out.aborted && first) {
+          const now = get<{ next_run: number }>("SELECT next_run FROM jobs WHERE kind = 'resume' AND thread_id = :id", { id: thread.id })
+          if (!now || now.next_run > waited!.next_run) {
+            scheduleResume(thread.id, first, new ProviderStop('rate', out.message.error ?? '', waited!.next_run - Date.now()), getMessage(out.message.id) ?? out.message)
+            if (waited!.status === 'paused') run("UPDATE jobs SET status = 'paused' WHERE kind = 'resume' AND thread_id = :id", { id: thread.id })
+          }
+        }
+      }
     } finally {
       emit({ type: 'threads' })
       end(thread.id)

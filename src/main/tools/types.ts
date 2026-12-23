@@ -27,6 +27,8 @@ export interface Plan {
   /** ask: أول مرة، وتقدر تسمح دائمًا. each: كل مرة بدون استثناء. بدونها: ما يسأل. */
   consent?: 'ask' | 'each'
   preview?: string
+  /** داخل مجلد شغل المحادثة: صلاحيتها ممكن تغني عن السؤال. at: المجلد أو الملف. */
+  grant?: { kind: 'edit' | 'command'; at: string; command?: string }
   run: () => Promise<string | { text: string; images: ToolImage[] }>
 }
 

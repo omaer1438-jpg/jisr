@@ -4,7 +4,7 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { rmSync } from 'node:fs'
-import { CHATGPT, CLAUDE, ID, mainErrors, startJisr, waitIdle } from './helpers/app.mjs'
+import { CHATGPT, CLAUDE, ID, drag, mainErrors, startJisr, waitIdle } from './helpers/app.mjs'
 import { contrastFailures } from './helpers/checks.mjs'
 
 let j
@@ -668,9 +668,9 @@ test('«محادثة جديدة»: تطلع فاضية في «الأخيرة»،
 
 test('سحب محادثة وإسقاطها على مجموعة ينقلها', async () => {
   const source = page.locator('#group-' + ID.store + ' .thread-row', { hasText: 'صفحة الدفع' })
-  await source.dragTo(page.locator('section[aria-labelledby="recent-label"]'))
+  await drag(page, source, page.locator('section[aria-labelledby="recent-label"]'))
   await page.waitForFunction(() => [...document.querySelectorAll('section[aria-labelledby="recent-label"] .thread-title')].some((e) => e.textContent === 'صفحة الدفع'))
-  await page.locator('section[aria-labelledby="recent-label"] .thread-row').first().dragTo(page.locator('.group-btn', { hasText: 'تطبيق المتجر' }))
+  await drag(page, page.locator('section[aria-labelledby="recent-label"] .thread-row').first(), page.locator('.group-btn', { hasText: 'تطبيق المتجر' }))
   await page.waitForFunction(() => document.querySelector('section[aria-labelledby="recent-label"] .list-empty'))
   assert.equal(await page.locator('.group-btn', { hasText: 'تطبيق المتجر' }).locator('.group-count').evaluate((el) => el.firstChild.textContent), '٧')
 })

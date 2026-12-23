@@ -7,6 +7,7 @@ import { profileLabel, providerColor } from '../format'
 import { AttachButton, AttachList, DropZone } from './Attachments'
 import { MicButton } from './MicButton'
 import { ModelPicker } from './ModelPicker'
+import { WorkButton } from './Work'
 
 const MAX_HEIGHT = 192
 
@@ -229,6 +230,7 @@ export function Composer() {
         <div className="composer-row" data-speaking={locked}>
           <div className="composer-tools">
             <AttachButton />
+            <WorkButton />
             <MicButton onStart={startSpeaking} onText={speak} onEnd={endSpeaking} />
             {mode === 'duo' && profiles.length > 0 ? (
               <button className="active-account team-btn" aria-expanded={agentsOpen} title="وكلاء الفريق: أضف وشِل وحدد نموذج كل واحد" onClick={() => setAgentsOpen(!agentsOpen)}>

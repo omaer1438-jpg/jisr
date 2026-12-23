@@ -3,11 +3,17 @@ import type { Profile } from './types'
 type Side = Pick<Profile, 'id' | 'provider' | 'kind'>
 
 /**
- * من يقدر يكمل مكان من إذا خلص حدّه: مزوّد ثانٍ، أو نفس المزوّد بطريقة دفع ثانية (اشتراك ← مفتاح).
- * بين اشتراكين من نفس المزوّد: لا، لأنه التفاف على حد الاشتراك. تنقل بينهما أنت.
+ * من يكمل مكان من تلقائيًا إذا خلص حدّه: مزوّد ثانٍ، أو نفس المزوّد بطريقة دفع ثانية (اشتراك ← مفتاح).
+ * بين حسابين من نفس المزوّد والنوع: تختاره بديلًا، بس ما ينتقل الشغل إلا بضغطتك (التلقائي التفاف على حد الاشتراك).
  */
 export const canTakeOver = (from: Side, to: Side): boolean =>
   from.id !== to.id && (from.provider !== to.provider || from.kind !== to.kind)
+
+/** الحسابات اللي تقدر تكمّل عليها بضغطة: بديلك المختار أولًا، ثم اللي ينتقل لها الشغل تلقائيًا، ثم الباقي، واللي وقف قبل شوي آخرهم. */
+export function takeOvers<P extends Side & Pick<Profile, 'hasKey'>>(from: Side, all: P[], chosen: string | null, stopped: string | null = null): P[] {
+  const rank = (p: P): number => (p.id === stopped ? 3 : p.id === chosen ? 0 : canTakeOver(from, p) ? 1 : 2)
+  return all.filter((p) => p.id !== from.id && p.hasKey).sort((a, b) => rank(a) - rank(b))
+}
 
 /**
  * الجهد لهذا الحساب: المستويات التي يقبلها نموذجه، واختيارك منها، واللي ينرسل فعلًا.
@@ -36,6 +42,7 @@ const TITLES: Record<string, string> = {
   zip_read: 'قراءة ملف من المضغوط',
   zip_search: 'البحث في المضغوط',
   zip_look: 'مشاهدة صور المضغوط',
+  zip_extract: 'فك المضغوط',
   git_info: 'Git',
   run_command: 'الطرفية',
   generate_image: 'توليد صورة',

@@ -1,7 +1,11 @@
+import { existsSync } from 'node:fs'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import type { Entry } from 'yauzl'
-import { archivesOf, entryImage, entryText, isImage, listing, size, withZip, type Archive } from '../archives'
+import { archivesOf, entryBytes, entryImage, entryText, isImage, listing, size, withZip, type Archive } from '../archives'
 import { UserError } from '../errors'
-import { secret } from './files'
+import { inside, workspace } from '../features'
+import { backupSet, locate, secret, shown, writable } from './files'
 import { text, type Input, type Tool } from './types'
 
 // أدوات الملف المضغوط اللي أرفقته: قائمة، قراءة، بحث، ومشاهدة الصور. قراءة فقط، ومن المرفق نفسه بس.
@@ -27,7 +31,77 @@ function find(files: Entry[], raw: string): Entry {
   throw new UserError(`No such file in the zip: ${raw}. Use zip_list to see the paths.`)
 }
 
-export function archiveTools(threadId: string): Tool[] {
+const MAX_UNPACK = 2 * 1024 * 1024 * 1024
+const MAX_FILES = 30_000
+
+/** يفك المضغوط في مجلد الشغل. كل ملف ينفحص مكانه، فما يطلع شيء برا المجلد. */
+function extractTool(names: string, pick: (i: Input) => Archive): Tool {
+  return {
+    name: 'zip_extract',
+    description: `Unpack an attached zip (${names}) into the project folder so you can edit, build and run it. Files that already exist are kept unless overwrite is true.`,
+    schema: {
+      type: 'object',
+      properties: {
+        archive: ARCHIVE,
+        from: { type: 'string', description: 'Only this folder inside the zip; its content lands directly in the destination.' },
+        to: { type: 'string', description: 'Destination inside the project folder. Default: its root.' },
+        overwrite: { type: 'boolean' }
+      }
+    },
+    detail: (i) => text(i['from']) || text(i['archive']),
+    prepare: async (i, ctx) => {
+      const a = pick(i)
+      const dest = locate(text(i['to']) || workspace() || '.')
+      const from = text(i['from']).trim().replace(/\\/g, '/').replace(/^\.?\/+|\/+$/g, '')
+      const over = i['overwrite'] === true
+      const wanted = (files: Entry[]): Entry[] => files.filter((e) => !from || e.fileName.toLowerCase().startsWith(`${from.toLowerCase()}/`))
+      const plan = await withZip(a.path, async (_, files) => ({ n: wanted(files).length, bytes: wanted(files).reduce((s, e) => s + e.uncompressedSize, 0) }))
+      if (plan.n === 0) throw new UserError('No such folder in the zip. Use zip_list to see the paths.')
+      if (plan.n > MAX_FILES || plan.bytes > MAX_UNPACK) throw new UserError(`Too much to unpack at once (${plan.n} files, ${size(plan.bytes)}). Unpack one folder with from.`)
+      return {
+        consent: 'ask',
+        // الاستبدال يمسح شغلًا موجودًا: يسألك، إلا مع السماح الكامل. وكل ملف ينحفظ قبل ما يتبدل.
+        grant: { kind: over ? 'command' : 'edit', at: dest },
+        preview: `${a.name}${from ? ` ← ${from}` : ''}\n${plan.n} ملف، ${size(plan.bytes)}\n\nفي المجلد: ${dest}${over ? '\nيستبدل الملفات الموجودة' : ''}`,
+        run: () =>
+          withZip(a.path, async (zip, files) => {
+            let done = 0
+            let kept = 0
+            const left: string[] = []
+            const keep = over ? await backupSet(dest) : null
+            for (const e of wanted(files)) {
+              if (ctx.signal.aborted) throw new UserError(`Stopped after ${done} files.`)
+              const name = from ? e.fileName.slice(from.length + 1) : e.fileName
+              try {
+                const path = writable(join(dest, name))
+                if (!inside(dest, path)) throw new UserError('Outside the folder.')
+                if (existsSync(path)) {
+                  if (!over) {
+                    kept++
+                    continue
+                  }
+                  await keep!(path)
+                }
+                const bytes = await entryBytes(zip, e, 500 * 1024 * 1024)
+                await mkdir(dirname(path), { recursive: true })
+                await writeFile(path, bytes)
+                done++
+              } catch (err) {
+                left.push(`${e.fileName} (${err instanceof UserError ? err.message : 'could not be written'})`)
+              }
+            }
+            return [
+              `Unpacked ${done} files into ${shown(dest)}.`,
+              kept ? `${kept} already existed and were kept.` : '',
+              left.length ? `${left.length} skipped:\n${left.slice(0, 20).join('\n')}` : ''
+            ].filter(Boolean).join('\n')
+          })
+      }
+    }
+  }
+}
+
+export function archiveTools(threadId: string, unpack = false): Tool[] {
   const list = archivesOf(threadId)
   if (list.length === 0) return []
   const names = list.map((a) => `«${a.name}»`).join(', ')
@@ -44,6 +118,7 @@ export function archiveTools(threadId: string): Tool[] {
   let spent = 0
 
   return [
+    ...(unpack ? [extractTool(names, pick)] : []),
     {
       name: 'zip_list',
       description: `List files inside a zip the user attached to this conversation (${names}). Optionally only a folder, or names containing some text.`,

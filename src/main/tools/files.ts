@@ -91,14 +91,28 @@ export function diff(before: string, after: string): string {
 const backups = (): string => join(app.getPath('userData'), 'file-backups')
 
 /** نسخة من الملف قبل ما يتغير، وتبقى آخر ٢٠٠ نسخة. */
-async function backup(path: string): Promise<void> {
+export async function backup(path: string): Promise<void> {
   await mkdir(backups(), { recursive: true })
-  await copyFile(path, join(backups(), `${Date.now()}-${basename(path)}`))
-  const old = (await readdir(backups())).sort().slice(0, -200)
+  await copyFile(path, join(backups(), `${Date.now()}-${String(count++ % 1000).padStart(3, '0')}-${basename(path)}`))
+  const old = (await readdir(backups(), { withFileTypes: true })).filter((f) => f.isFile()).map((f) => f.name).sort().slice(0, -200)
   for (const f of old) await rm(join(backups(), f), { force: true })
 }
+let count = 0
 
-function writable(raw: string): string {
+/** استبدال مجلد كامل: نسخه في مجلد لحالها بنفس ترتيبها، فما تطرد نسخ تعديلاتك. تبقى آخر خمس مرات. */
+export async function backupSet(root: string): Promise<(path: string) => Promise<void>> {
+  const sets = join(backups(), 'sets')
+  const here = join(sets, String(Date.now()))
+  await mkdir(here, { recursive: true })
+  for (const f of (await readdir(sets)).sort().slice(0, -5)) await rm(join(sets, f), { recursive: true, force: true })
+  return async (path) => {
+    const to = join(here, relative(root, path))
+    await mkdir(dirname(to), { recursive: true })
+    await copyFile(path, to)
+  }
+}
+
+export function writable(raw: string): string {
   const path = locate(raw)
   if (path.split(sep).some((s) => s.toLowerCase() === '.git')) throw new UserError('Files inside .git cannot be edited. Use git commands instead.')
   return path
@@ -218,7 +232,7 @@ export const fileTools: Tool[] = [
   },
   {
     name: 'write_file',
-    description: 'Create a file, or replace a whole file, inside the allowed folders. The user sees the change and approves it first. For small changes to an existing file use edit_file.',
+    description: 'Create a file, or replace a whole file, inside the allowed folders. The user may have to approve it. For small changes to an existing file use edit_file.',
     schema: { type: 'object', properties: { path: str('File path.'), content: str('The full new content.') }, required: ['path', 'content'] },
     detail,
     prepare: async (i) => {
@@ -229,6 +243,7 @@ export const fileTools: Tool[] = [
       if (old && !old.exact) throw new UserError('This file is not UTF-8, so it cannot be edited safely.')
       return {
         consent: 'ask',
+        grant: { kind: 'edit', at: path },
         preview: `${path}\n${old ? 'يستبدل ملفًا موجودًا' : 'ملف جديد'}\n\n${visible(old ? diff(old.body, body) : body)}`,
         run: async () => {
           await save(path, body, old?.body ?? null)
@@ -239,7 +254,7 @@ export const fileTools: Tool[] = [
   },
   {
     name: 'edit_file',
-    description: 'Replace one exact piece of text in an existing file inside the allowed folders. old_text must match the file exactly and appear once. The user sees the change and approves it first.',
+    description: 'Replace one exact piece of text in an existing file inside the allowed folders. old_text must match the file exactly and appear once. The user may have to approve it.',
     schema: {
       type: 'object',
       properties: { path: str('File path.'), old_text: str('Exact text to replace. Include enough lines to make it unique.'), new_text: str('The replacement.') },
@@ -264,6 +279,7 @@ export const fileTools: Tool[] = [
       const next = body.slice(0, at) + to + body.slice(at + from.length)
       return {
         consent: 'ask',
+        grant: { kind: 'edit', at: path },
         preview: `${path}\n\n${visible(diff(body, next))}`,
         run: async () => {
           await save(path, next, body)

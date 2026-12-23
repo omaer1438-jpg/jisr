@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeftRight, Copy, Download, KeyRound, Pencil, RefreshCw } from 'lucide-react'
 import { api, errorText, ownWords, useStore, type Message, type Profile } from '../store'
-import { canTakeOver } from '../../shared/rules'
+import { takeOvers } from '../../shared/rules'
 import { LANES } from '../../shared/team'
 import { authorColor, authorLabel, num, profileLabel } from '../format'
 import { UserText } from './RichText'
@@ -9,6 +9,7 @@ import { Markdown } from './Markdown'
 import { Wordmark } from './Logo'
 import { DuoView } from './DuoView'
 import { Writing } from './Writing'
+import { FilesButton } from './Work'
 
 /** لوحة المحادثة: عمود في الوسط أقصاه 720px. */
 export function Pane() {
@@ -199,6 +200,8 @@ const Reply = memo(function Reply({ m, delay, isLast }: { m: Message; delay: str
   const busy = useStore((s) => isLast && !!s.busy[m.threadId])
   const retry = useStore((s) => s.retry)
   const self = profiles.find((p) => p.id === m.profileId)
+  // آخر رد في محادثة لها مشروع: التنزيل قدامك على طول.
+  const built = useStore((s) => isLast && !busy && m.status === 'done' && s.detail?.thread.id === m.threadId && s.detail.work.ready)
   // اسم دوره في الفريق، مو رقمه.
   const role = useStore((s) => (m.runId ? (s.detail?.runs.find((r) => r.id === m.runId)?.members[LANES.indexOf(m.lane ?? 'a')]?.role ?? 'الفريق') : ''))
 
@@ -228,6 +231,7 @@ const Reply = memo(function Reply({ m, delay, isLast }: { m: Message; delay: str
               {m.status === 'streaming' && <span className="pulse caret" aria-hidden="true">…</span>}
               {m.status === 'stopped' && <span className="meta-note">أوقفته قبل أن يكمل.</span>}
               {m.status === 'done' && m.error && <span className="meta-note">{m.error}</span>}
+              {built && <FilesButton className="btn btn-sm out-btn" />}
             </>
           )}
         </div>
@@ -262,13 +266,16 @@ function FailedCard({ m, isLast }: { m: Message; isLast: boolean }) {
   const jobs = useStore((s) => s.jobs)
   const busy = useStore((s) => s.busy[m.threadId])
   const retry = useStore((s) => s.retry)
+  const continueOn = useStore((s) => s.continueOn)
   const toast = useStore((s) => s.toast)
   const refreshJobs = useStore((s) => s.refreshJobs)
   const self = profiles.find((p) => p.id === m.profileId)
   const route = routes.find((r) => r.from === m.profileId)
-  const alt: Profile | undefined =
-    (route?.to ? profiles.find((p) => p.id === route.to) : undefined) ??
-    profiles.find((p) => self && canTakeOver(self, p))
+  const next = useStore((s) => (s.detail?.thread.id === m.threadId ? s.detail.work.next : null))
+  // حسابه انحذف؟ الباقين يقدرون يكملون.
+  const others = takeOvers(self ?? { id: '', provider: m.provider ?? 'anthropic', kind: 'plan' }, profiles, next ?? route?.to ?? null, m.handoffFrom)
+  // اشتراك ومفتاح بنفس الاسم: نفرّق بينهم، المفتاح يصرف رصيد.
+  const nameOf = (p: Profile) => `${profileLabel(p)}${others.some((x) => x.id !== p.id && profileLabel(x) === profileLabel(p)) ? (p.kind === 'api' ? ' (مفتاح)' : ' (اشتراك)') : ''}`
   const job = jobs.find((j) => j.kind === 'resume' && j.threadId === m.threadId)
   const showActions = isLast && !busy && !m.runId
 
@@ -299,11 +306,11 @@ function FailedCard({ m, isLast }: { m: Message; isLast: boolean }) {
               </button>
             )
           )}
-          {alt && (
-            <button className="btn btn-sm btn-primary" onClick={() => void retry(alt.id)}>
-              أكمل على {profileLabel(alt)}
+          {others.map((p, i) => (
+            <button key={p.id} className={i === 0 ? 'btn btn-sm btn-primary' : 'btn btn-sm'} onClick={() => void continueOn(p.id)}>
+              أكمل على {nameOf(p)}
             </button>
-          )}
+          ))}
         </div>
       )}
     </div>

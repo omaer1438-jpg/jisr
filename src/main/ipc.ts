@@ -1,7 +1,7 @@
 import { BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { Bootstrap, Command, DuoStartInput, NewJobInput, ProfilePatch, Route, Settings } from '../shared/types'
+import type { Bootstrap, Command, DuoStartInput, NewJobInput, ProfilePatch, Route, Settings, WorkLevel } from '../shared/types'
 import { answerApproval, listApprovals } from './approvals'
 import { keepZip } from './archives'
 import { addModel, addProfile, patchSettings, removeModel, refreshModels, removeProfile, setRoute, updateProfile } from './accounts'
@@ -32,9 +32,11 @@ import {
   transcriptOf
 } from './library'
 import { extras, registerExtras } from './extras'
+import { newFolder, setLevel, setNext, setWorkOff, useFolder, usualLevel, workOf } from './work'
 import { ALLOWED_HOSTS, GOOGLE_HOST, googleOpen, META_HOST, metaOpen } from './net'
 import { officeText } from './office'
 import { refreshPlanUsage, signInPlan, cancelPlanSignIn } from './plans'
+import { outputs, saveOutput, saveProject } from './outputs'
 import { cancelVoiceDownload, downloadVoice, sayVoice, setupVoice, voiceStatus } from './voice'
 import { stopEngine } from './voiceHost'
 import { connectServer, installPlugin, planTools, searchStore, setPlugin } from './plugins'
@@ -180,7 +182,7 @@ export function registerIpc(rendererPrefix: string): void {
   handle('voice:rest', () => stopEngine())
   handle('approvals:list', () => listApprovals())
   handle('approvals:answer', (id: never, answer: never) => {
-    answerApproval(str(id), answer === 'always' ? 'always' : answer === 'once' ? 'once' : 'deny')
+    answerApproval(str(id), answer === 'always' || answer === 'once' || answer === 'full' ? answer : 'deny')
   })
 
   handle('groups:list', () => listGroups())
@@ -203,7 +205,39 @@ export function registerIpc(rendererPrefix: string): void {
   handle('threads:get', (id: never) => {
     const thread = getThread(str(id))
     if (!thread) throw new UserError('المحادثة غير موجودة.')
-    return { thread, messages: listMessages(thread.id), runs: listRuns(thread.id), busy: isBusy(thread.id) }
+    return { thread, messages: listMessages(thread.id), runs: listRuns(thread.id), busy: isBusy(thread.id), work: workOf(thread.id) }
+  })
+  handle('work:folder', async (id: never, name: never) => {
+    if (typeof name === 'string') newFolder(str(id), name)
+    else {
+      const w = win()
+      const opts = { title: 'اختر مجلد مشروعك', properties: ['openDirectory' as const, 'createDirectory' as const] }
+      const res = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts)
+      if (res.canceled || !res.filePaths[0]) return null
+      useFolder(str(id), res.filePaths[0])
+    }
+    return workOf(str(id))
+  })
+  handle('work:level', (id: never, level: never, usual: never) => {
+    setLevel(str(id), str(level) as WorkLevel, usual === true)
+    return workOf(str(id))
+  })
+  handle('work:usual', () => usualLevel())
+  handle('work:off', (id: never, off: never) => {
+    setWorkOff(str(id), off === true)
+    return workOf(str(id))
+  })
+  handle('work:next', (id: never, profileId: never) => {
+    setNext(str(id), str(profileId) || null)
+    return workOf(str(id))
+  })
+  handle('work:files', (id: never) => outputs(str(id)))
+  handle('work:save', (id: never, name: never) => (name === undefined ? saveProject(str(id)) : saveOutput(str(id), str(name))))
+  handle('work:open', async (id: never) => {
+    const { folder, ready } = workOf(str(id))
+    if (!folder || !ready) throw new UserError('المجلد ما انعمل للحين. ينعمل أول ما يبدأ حساب يبني.')
+    const problem = await shell.openPath(folder)
+    if (problem) throw new UserError('ما انفتح المجلد.')
   })
   handle('threads:create', (groupId: never) => createThread(str(groupId)))
   handle('threads:rename', (id: never, title: never) => renameThread(str(id), title))

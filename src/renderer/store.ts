@@ -34,6 +34,8 @@ export type Dialog =
   | { type: 'merge' }
   | { type: 'account' }
   | { type: 'job' }
+  | { type: 'work' }
+  | { type: 'files' }
   | { type: 'text'; title: string; label: string; value: string; confirmLabel: string; multiline?: boolean; max: number; hint?: string; action: (value: string) => Promise<void> }
   | { type: 'confirm'; title: string; body: string; confirmLabel: string; danger?: boolean; action: () => Promise<void>; alt?: { label: string; action: () => Promise<void> }; onCancel?: () => void }
 
@@ -161,7 +163,11 @@ interface State {
   deleteThread: (id: string) => Promise<void>
   send: (text: string) => Promise<boolean>
   stop: () => Promise<void>
-  retry: (profileId: string, replace?: string) => Promise<void>
+  retry: (profileId: string, replace?: string) => Promise<boolean>
+  /** «أكمل على …»: الحساب الثاني يرد، ورسائلك الجاية تروح له. */
+  continueOn: (profileId: string) => Promise<void>
+  /** ضغطت «أكمل على …»: يصير حسابك المختار أول ما ينجح رده. */
+  moving: { threadId: string; profileId: string } | null
   editMessage: (m: Message, before: string, text: string) => Promise<boolean>
 }
 
@@ -233,6 +239,7 @@ export const useStore = create<State>((set, get) => ({
   canvas: null,
   canvasDismissed: null,
   picked: null,
+  moving: null,
   board: null,
   boardFor: localStorage.getItem('jisr.boardFor'),
   agentsOpen: true,
@@ -323,7 +330,7 @@ export const useStore = create<State>((set, get) => ({
   setActiveProfile: (id) => {
     const s = get().settings
     if (!s || s.activeProfileId === id) return
-    set({ settings: { ...s, activeProfileId: id } })
+    set({ settings: { ...s, activeProfileId: id }, moving: null })
     void api.settings.set({ activeProfileId: id }).catch((e) => get().toast(errorText(e), 'error'))
   },
 
@@ -361,20 +368,24 @@ export const useStore = create<State>((set, get) => ({
     // «الأخيرة» دايم مفتوحة.
     await Promise.all([INBOX, ...open].map((id) => get().loadThreads(id)))
     const active = get().activeThreadId
-    const detail = get().detail
-    if (active && detail) {
+    // ممكن تفتح محادثة ثانية وأنا أقرأ: اللي وصل يخص القديمة، فما يلمس المفتوحة.
+    const still = (): boolean => get().activeThreadId === active && get().detail?.thread.id === active
+    if (active && still()) {
       try {
         const fresh = await api.threads.get(active)
-        set({ detail: { ...get().detail!, thread: fresh.thread } })
+        if (still()) set({ detail: { ...get().detail!, thread: fresh.thread } })
       } catch {
         // حُذفت المحادثة المفتوحة.
-        set({ activeThreadId: null, detail: null })
+        if (still()) set({ activeThreadId: null, detail: null })
       }
     }
   },
 
   refreshProfiles: async () => {
+    const before = get().settings
     const [profiles, boot] = await Promise.all([api.profiles.list(), api.bootstrap()])
+    // غيّرت الحساب أو إعدادًا وأنا أقرأ: اللي وصل قديم، نقرأ من جديد.
+    if (get().settings !== before) return get().refreshProfiles()
     set({ profiles, routes: boot.routes, hosts: boot.hosts, settings: boot.settings })
   },
 
@@ -410,13 +421,14 @@ export const useStore = create<State>((set, get) => ({
     }
     try {
       const t = await api.threads.create(groupId)
+      const fresh = await api.threads.get(t.id)
       set((s) => ({
         threads: { ...s.threads, [groupId]: [t, ...(s.threads[groupId] ?? [])] },
         groups: s.groups.map((g) => (g.id === groupId ? { ...g, count: g.count + 1 } : g)),
         inboxCount: groupId === INBOX ? s.inboxCount + 1 : s.inboxCount,
         expanded: groupId === INBOX ? s.expanded : { ...s.expanded, [groupId]: true },
         activeThreadId: t.id,
-        detail: { thread: t, messages: [], runs: [], busy: false },
+        detail: fresh,
         mode: 'chat'
       }))
       saveUi(get())
@@ -510,12 +522,22 @@ export const useStore = create<State>((set, get) => ({
 
   retry: async (profileId, replace) => {
     const id = get().activeThreadId
-    if (!id) return
+    if (!id) return false
     try {
       await api.chat.retry({ threadId: id, profileId, replace })
+      return true
     } catch (e) {
       get().toast(errorText(e), 'error')
+      return false
     }
+  },
+
+  continueOn: async (profileId) => {
+    const threadId = get().activeThreadId
+    if (!threadId) return
+    // قبل الطلب: لو وقف الحساب على طول يوصل خبره قبل ما يرجع الجواب.
+    set({ moving: { threadId, profileId } })
+    if (!(await get().retry(profileId))) set({ moving: null })
   }
 }))
 
@@ -525,6 +547,11 @@ function handleEvent(e: JisrEvent, set: Set, get: () => State): void {
   switch (e.type) {
     case 'message': {
       const d = get().detail
+      const go = get().moving
+      if (go && e.message.threadId === go.threadId && e.message.role === 'assistant' && e.message.status !== 'streaming' && e.message.profileId === go.profileId) {
+        set({ moving: null })
+        if (e.message.status === 'done') get().setActiveProfile(go.profileId)
+      }
       if (d && d.thread.id === e.message.threadId) set({ detail: { ...d, messages: upsert(d.messages, e.message) } })
       return
     }
@@ -562,6 +589,11 @@ function handleEvent(e: JisrEvent, set: Set, get: () => State): void {
           if (get().activeThreadId === e.threadId) set({ detail })
         })
       }
+      return
+    }
+    case 'work': {
+      const d = get().detail
+      if (d && d.thread.id === e.threadId) set({ detail: { ...d, work: e.work } })
       return
     }
     case 'threads':

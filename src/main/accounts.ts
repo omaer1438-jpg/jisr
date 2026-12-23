@@ -1,4 +1,3 @@
-import { canTakeOver } from '../shared/rules'
 import { clean, teamProblem } from '../shared/team'
 import type { AddProfileInput, ModelInfo, Profile, ProfilePatch, Provider, Route, Settings, TeamMember } from '../shared/types'
 import { forgetAllowed } from './approvals'
@@ -206,7 +205,7 @@ export async function removeProfile(id: string): Promise<void> {
   syncGoogleChat()
 }
 
-/** قاعدة التحويل: مزوّد ثانٍ، أو نفس المزوّد بطريقة دفع ثانية. */
+/** البديل لكل حساب. من نفس المزوّد والنوع مسموح، بس ينتقل بضغطتك (شف canTakeOver في chat.ts). */
 export function setRoute(route: Route): void {
   const from = getProfile(String(route?.from))
   if (!from) throw new UserError('الحساب غير موجود.')
@@ -214,7 +213,7 @@ export function setRoute(route: Route): void {
   if (route.to) {
     const target = getProfile(String(route.to))
     if (!target) throw new UserError('البديل غير موجود.')
-    if (!canTakeOver(from, target)) throw new UserError('ما يصير تحويل تلقائي بين حسابين من نفس النوع والمزوّد. انقل بينهما أنت.')
+    if (target.id === from.id) throw new UserError('اختر حسابًا ثانيًا غير نفسه.')
     to = target.id
   }
   const then = route.then === 'stop' ? 'stop' : 'wait'

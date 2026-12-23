@@ -124,12 +124,12 @@ test('السقف اليومي والأسبوعي: يُحفظ عند الخروج
   await page.evaluate((id) => window.jisr.profiles.update(id, { budgetDay: 100000 }), ID.gpt)
 })
 
-test('جدول التحويل: البديل من المزوّد الآخر فقط، والاختيار يُحفظ', async () => {
+test('جدول التحويل: كل حساب ثانٍ يظهر بديلًا، والاختيار يُحفظ', async () => {
   await openSettings()
   const rows = page.locator('.card-table .table-row:not(.table-head)')
   assert.equal(await rows.count(), 3)
   const first = rows.nth(0)
-  assert.deepEqual(await first.locator('select').first().locator('option').allTextContents(), ['ChatGPT · شخصي', 'لا شيء، انتظر'])
+  assert.deepEqual(await first.locator('select').first().locator('option').allTextContents(), ['ChatGPT · شخصي', 'Claude · شخصي (بضغطة منك)', 'لا شيء، انتظر'])
   assert.deepEqual(await rows.nth(1).locator('select').first().locator('option').allTextContents(), [
     'Claude · العمل',
     'Claude · شخصي',
@@ -146,16 +146,17 @@ test('جدول التحويل: البديل من المزوّد الآخر فق�
   await page.getByRole('button', { name: 'الإعدادات' }).click()
   assert.equal(await first.locator('select').first().inputValue(), ID.gpt)
   assert.equal(await first.locator('select').nth(1).inputValue(), 'stop')
-  // نفس المزوّد مرفوض حتى لو وصل الطلب مباشرة
-  const err = await page.evaluate(
-    ({ cw, cp }) =>
-      window.jisr.routes.set({ from: cw, to: cp, then: 'wait' }).then(
-        () => 'ok',
-        (e) => e.message
-      ),
-    { cw: ID.cw, cp: ID.cp }
-  )
-  assert.notEqual(err, 'ok')
+  // من نفس المزوّد يُحفظ ويبقى بعد إعادة الفتح
+  await first.locator('select').first().selectOption(ID.cp)
+  await until(page, async ({ cw, cp }) => (await window.jisr.bootstrap()).routes.some((r) => r.from === cw && r.to === cp && r.then === 'stop'), { cw: ID.cw, cp: ID.cp })
+  await page.reload()
+  await page.getByRole('button', { name: 'الإعدادات' }).click()
+  assert.equal(await first.locator('select').first().inputValue(), ID.cp)
+  // الحساب لنفسه مرفوض حتى لو وصل الطلب مباشرة
+  const err = await page.evaluate((cw) => window.jisr.routes.set({ from: cw, to: cw, then: 'wait' }).then(() => 'ok', (e) => e.message), ID.cw)
+  assert.match(err, /غير نفسه/)
+  await first.locator('select').first().selectOption(ID.gpt)
+  await until(page, async ({ cw, gpt }) => (await window.jisr.bootstrap()).routes.some((r) => r.from === cw && r.to === gpt), { cw: ID.cw, gpt: ID.gpt })
 })
 
 test('المفاتيح الثلاثة تتبدل وتنحفظ', async () => {

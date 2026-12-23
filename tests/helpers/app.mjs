@@ -34,6 +34,21 @@ export const CHATGPT = 'rgb(127, 211, 199)'
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 /**
+ * سحب مثل اليد: يضغط ويتحرك شوي فيبدأ السحب، وبعدها يروح للهدف. dragTo يمرر القائمة بين الضغطة
+ * والحركة، فينسحب الصف اللي صار تحت الماوس بدل المطلوب.
+ */
+export async function drag(page, source, target) {
+  await source.hover()
+  const box = await source.boundingBox()
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  await page.mouse.down()
+  await page.mouse.move(x - 12, y, { steps: 3 })
+  await target.hover()
+  await page.mouse.up()
+}
+
+/**
  * يشغّل جسر. مرّر dir و mock من تشغيل سابق لاختبار أن البيانات تبقى بعد إعادة التشغيل.
  * @param {{ seed?: 'demo' | null, dir?: string, mock?: any, contextLimit?: number, claude?: string, fake?: string, codex?: string, agy?: string, muse?: string, env?: Record<string, string>, args?: string[] }} [o]
  */
@@ -76,6 +91,8 @@ export async function startJisr(o = {}) {
   })
   page.on('pageerror', (e) => problems.push(`pageerror: ${e}`))
   page.on('request', (r) => requests.push(r.url()))
+  // ماوس الجهاز لو مر فوق النافذة يلغي السحب. ضغطات الاختبار ما تمر من ويندوز، فما تتأثر.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach((w) => w.setIgnoreMouseEvents(true)))
   await page.waitForSelector('.app')
   await page.waitForFunction(() => document.querySelector('.header-title') !== null)
 

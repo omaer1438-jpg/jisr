@@ -46,6 +46,8 @@ before(async () => {
   page = j.page
   id = (await page.evaluate(() => window.jisr.plans.signIn({ provider: 'openai', name: 'حقي' }))).id
   home = join(j.userData, 'codex-accounts', id)
+  // أدوات البناء مفحوصة في ملف 25. هنا أدوات التطبيقات لحالها.
+  for (const f of ['files', 'terminal']) await page.evaluate((f) => window.jisr.extras.set(f, false), f)
   const skill = join(home, 'plugins', 'writer', 'SKILL.md')
   mkdirSync(join(skill, '..'), { recursive: true })
   writeFileSync(skill, '# اكتب بالعربي')
