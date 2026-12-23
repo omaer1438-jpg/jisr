@@ -151,10 +151,7 @@ const api: JisrApi = {
     },
     importZip: (file) => call('files:importZip', file)
   },
-  github: {
-    status: () => call('github:status'),
-    push: () => call('github:push')
-  },
+  version: () => call('version'),
   openExternal: (url) => call('openExternal', url),
   onEvent: (listener) => {
     const wrapped = (_e: IpcRendererEvent, event: JisrEvent) => listener(event)

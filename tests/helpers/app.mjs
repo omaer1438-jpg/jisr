@@ -45,6 +45,9 @@ export async function drag(page, source, target) {
   await page.mouse.down()
   await page.mouse.move(x - 12, y, { steps: 3 })
   await target.hover()
+  // القائمة ممكن تكون لسه تمرّر، فالحركة الأولى تجي على الطرف. نستقر على وسط الهدف مثل اليد.
+  const to = await target.boundingBox()
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 3 })
   await page.mouse.up()
 }
 

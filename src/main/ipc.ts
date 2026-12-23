@@ -1,4 +1,4 @@
-import { BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Bootstrap, Command, DuoStartInput, NewJobInput, ProfilePatch, Route, Settings, WorkLevel } from '../shared/types'
@@ -13,7 +13,6 @@ import { codexTools, setCodexApp } from './codexApps'
 import { estimate, startDuo, stopDuo } from './duo'
 import { UserError } from './errors'
 import { emit, toast } from './events'
-import { githubPush, githubStatus } from './github'
 import { downloadsDir, importAny, scanDownloads, watchDownloads } from './importers'
 import { createJob, setJobStatus } from './jobs'
 import { discardUpload, mediaPath } from './media'
@@ -351,8 +350,7 @@ export function registerIpc(rendererPrefix: string): void {
     await discardUpload(str(file))
   })
 
-  handle('github:status', () => githubStatus())
-  handle('github:push', () => githubPush())
+  handle('version', () => app.getVersion())
 
   handle('openExternal', async (url: never) => {
     let u: URL

@@ -47,16 +47,6 @@ export interface ModelInfo {
   note?: string
 }
 
-/** مستودع كود جسر على GitHub. */
-export interface GithubStatus {
-  repo: string
-  /** ملفات تغيّرت وما انرفعت. */
-  changed: number
-  /** تحديثات محفوظة على الجهاز وما انرفعت. */
-  waiting: number
-  last: { at: number; title: string } | null
-}
-
 /** ملف مضغوط انحفظ: وش داخله، وهل هو تصدير محادثات. */
 export interface ArchiveInfo {
   file: string
@@ -617,11 +607,8 @@ export interface JisrApi {
     /** ملف مضغوط محفوظ طلع تصدير محادثات: يستورده ويحذف النسخة. */
     importZip(file: string): Promise<void>
   }
-  github: {
-    /** null: مجلد جسر مو مربوط بمستودع. */
-    status(): Promise<GithubStatus | null>
-    push(): Promise<GithubStatus>
-  }
+  /** رقم نسخة جسر. */
+  version(): Promise<string>
   openExternal(url: string): Promise<void>
   onEvent(listener: (event: JisrEvent) => void): () => void
 }

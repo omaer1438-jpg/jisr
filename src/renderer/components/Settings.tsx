@@ -7,7 +7,7 @@ import { grouped, profileLabel, providerColor, providerName } from '../format'
 import { AddProfile } from './AddAccount'
 import { AddPlan, PlanDetails } from './PlanAccounts'
 import { ExtrasList } from './Extras'
-import { GithubCard } from './Github'
+import { UpdateCard } from './Update'
 import { PluginManager } from './PluginManager'
 import { Toggle } from './Toggle'
 
@@ -19,7 +19,7 @@ const TABS: [SettingsTab, string][] = [
   ['prompts', 'التعليمات الخفية'],
   ['schedule', 'الجدولة والتكملة'],
   ['plugins', 'الإضافات'],
-  ['github', 'GitHub']
+  ['update', 'التحديث']
 ]
 
 export function SettingsView() {
@@ -82,11 +82,11 @@ export function SettingsView() {
           {tab === 'prompts' && <PromptsSection />}
           {tab === 'schedule' && <ScheduleSection />}
           {tab === 'plugins' && <PluginsSection />}
-          {tab === 'github' && (
+          {tab === 'update' && (
             <div className="section">
-              <SectionHead title="GitHub" hint="نسخة من برنامج جسر نفسه في مستودعك الخاص. محادثاتك ومفاتيحك ما تنرفع." />
+              <SectionHead title="التحديث" hint="آخر نسخة من جسر تنزل من صفحته على GitHub." />
               <Card delay={1} className="card-pad">
-                <GithubCard />
+                <UpdateCard />
               </Card>
             </div>
           )}

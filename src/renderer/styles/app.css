@@ -3984,10 +3984,8 @@ textarea.field {
   justify-content: center;
 }
 
-.github-repo {
-  display: flex;
-  align-items: center;
-  gap: var(--s-8);
+.own-version {
+  margin: 0;
   font-weight: 500;
 }
 

@@ -27,7 +27,7 @@ export type { Profile, Group, Message, Mode, Run, ThreadSummary } from '../share
 export const api = window.jisr
 
 export type View = 'main' | 'settings'
-export type SettingsTab = 'accounts' | 'prompts' | 'schedule' | 'plugins' | 'github'
+export type SettingsTab = 'accounts' | 'prompts' | 'schedule' | 'plugins' | 'update'
 
 export type Dialog =
   | null
