@@ -22,6 +22,9 @@ export interface Design {
 const SVG_START = /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/i
 const HTML_START = /^\s*(<!--[\s\S]*?-->\s*)*<(!doctype html|html[\s>])/i
 
+/** اسم التصميم من داخله، أو اسم عام. */
+export const titleOf = (code: string, kind: 'html' | 'svg'): string => nameIn(code) || (kind === 'svg' ? 'رسمة' : 'تصميم')
+
 export function kindOf(lang: string, code: string): 'html' | 'svg' | null {
   const l = lang.toLowerCase()
   if (l === 'svg' || ((l === 'xml' || l === '') && SVG_START.test(code))) return 'svg'
@@ -29,10 +32,9 @@ export function kindOf(lang: string, code: string): 'html' | 'svg' | null {
   return null
 }
 
-export function titleOf(code: string, kind: 'html' | 'svg'): string {
+function nameIn(code: string): string {
   const raw = /<title[^>]*>([^<]{1,120})<\/title>/i.exec(code)?.[1] ?? /<h1[^>]*>([^<]{1,80})</i.exec(code)?.[1] ?? ''
-  const t = raw.replace(/&amp;/g, '&').replace(/&[a-z]+;|&#\d+;/gi, ' ').replace(/\s+/g, ' ').trim()
-  return t || (kind === 'svg' ? 'رسمة' : 'تصميم')
+  return raw.replace(/&amp;/g, '&').replace(/&[a-z]+;|&#\d+;/gi, ' ').replace(/\s+/g, ' ').trim()
 }
 
 /** كل الأكواد في رد واحد، بالترتيب. الأخير يقدر يكون ناقص إذا الرد ما خلص. */
@@ -62,7 +64,8 @@ export function designsIn(messages: Message[]): Design[] {
       // كود ناقص من رد توقف ما ينعرض.
       if (!kind || !b.code.trim() || (!b.closed && !live)) return
       const title = titleOf(b.code, kind)
-      const key = title.toLowerCase()
+      // مكان البطاقة على السبورة ينحفظ بالمفتاح، فما يتغير مع اللغة.
+      const key = nameIn(b.code).toLowerCase() || (kind === 'svg' ? String.raw`رسمة` : String.raw`تصميم`)
       const d = byKey.get(key) ?? { key, title, versions: [] }
       d.versions.push({ id: `${m.id}:${i}`, code: b.code, kind, live: live && !b.closed, messageId: m.id, provider: m.provider })
       byKey.set(key, d)

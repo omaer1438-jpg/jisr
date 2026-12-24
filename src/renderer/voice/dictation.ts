@@ -1,6 +1,7 @@
 import capture from './capture.js?url&no-inline'
 import { FRAME, RATE, Segmenter, rms, type Piece } from './segments'
 import { agreed, over, settled, tidy } from './text'
+import { language } from '../lang'
 import { api } from '../store'
 import type { VoiceReply, VoiceRequest } from '../../shared/voice'
 
@@ -76,7 +77,7 @@ document.addEventListener('visibilitychange', rest)
 
 function send(m: VoiceRequest, transfer: Transferable[] = []): void {
   if (!worker) {
-    worker = swift() ? fastEngine() : (new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }) as Engine)
+    worker = swift() ? fastEngine() : (new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: language }) as Engine)
     worker.onmessage = ({ data }) => {
       if (data.type === 'ready') {
         loaded = true

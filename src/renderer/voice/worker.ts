@@ -18,7 +18,7 @@ const scope = self as unknown as { postMessage(m: VoiceReply): void; onmessage: 
 
 const RATE = 16_000
 /** أول رموز Whisper: عربي، مكتوب كما قيل، بدون توقيت. */
-const START = [50258, 50272, 50360, 50364]
+const START = [50258, self.name === 'en' ? 50259 : 50272, 50360, 50364]
 /** رمز «انتهى النص». */
 const END = 50257
 let dropped = false

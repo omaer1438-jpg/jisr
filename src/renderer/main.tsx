@@ -8,6 +8,11 @@ import './styles/tokens.css'
 import './styles/base.css'
 import './styles/app.css'
 import App from './App'
+import { language, rtl } from './lang'
+
+document.documentElement.lang = language
+document.documentElement.dir = rtl ? 'rtl' : 'ltr'
+document.title = 'جسر'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

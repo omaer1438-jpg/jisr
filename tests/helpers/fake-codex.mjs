@@ -19,6 +19,7 @@ const log = (o) => appendFileSync(join(root, 'log.jsonl'), `${JSON.stringify({ p
 log({
   kind: 'start',
   args: process.argv.slice(2),
+  home,
   config: readFileSync(join(home, 'config.toml'), 'utf8'),
   leaked: Object.keys(process.env).filter((k) => /^(codex|openai|chatgpt)/i.test(k) && k !== 'CODEX_HOME'),
   cwd: process.cwd()

@@ -1,18 +1,23 @@
-import type { ModelInfo, PlanUsage, Profile, Provider } from '../shared/types'
-import { acpAccount, acpModels, cancelAcpSignIn, closeAcp, forgetAcp, signInAcp, type AcpProvider } from './acp'
+import type { ChildProcessWithoutNullStreams } from 'node:child_process'
+import type { ModelInfo, PlanReady, PlanUsage, Profile, Provider } from '../shared/types'
+import { acpAccount, acpModels, cancelAcpSignIn, closeAcp, forgetAcp, hasProgram, signInAcp, type AcpProvider } from './acp'
 import { refreshModels } from './accounts'
-import { cancelSignIn, claudeModels, forgetAccount, PLAN_MODELS, planAccount, planUsage, signIn, type PlanAccount } from './claudeCode'
-import { cancelCodexSignIn, codexAccount, codexModels, codexUsage, forgetCodex, signInCodex } from './codex'
+import { cancelSignIn, claudeBusy, claudeHere, claudeModels, forgetAccount, hasClaude, installClaude, PLAN_MODELS, planAccount, planUsage, signIn, type PlanAccount } from './claudeCode'
+import { cancelCodexSignIn, codexAccount, codexBusy, codexHere, codexModels, codexUsage, forgetCodex, hasCodex, installCodex, signInCodex } from './codex'
 import { uuid } from './db'
 import { providerName } from './context'
 import { UserError } from './errors'
 import { emit } from './events'
 import { fastJobs } from './net'
-import { getMeta, getProfile, getSettings, insertProfile, listProfiles, setMeta, setPlanAccount, setPlanUsage, setSetting, setSignedOut } from './repo'
+import { killTree } from './tools/terminal'
+import { getMeta, getProfile, getSettings, insertProfile, listProfiles, lostProgram, setMeta, setOwn, setPlanAccount, setPlanUsage, setSetting, setSignedOut } from './repo'
 
 // ربط حسابات الاشتراك وقراءة استخدامها.
 
 interface Official {
+  has(): boolean
+  /** فيه دخول من VS Code. برنامج Google وبرنامج Meta ما لهم إضافة نربطها. */
+  here?(): boolean
   signIn(id: string, install: boolean): Promise<void>
   account(id: string): Promise<PlanAccount | null>
   models(id: string): Promise<{ models: ModelInfo[]; first: string }>
@@ -26,7 +31,10 @@ interface Official {
 
 const onUrl = (url: string): void => emit({ type: 'planLogin', url })
 
+const progress = (text: string): void => emit({ type: 'planLogin', progress: text })
+
 const acp = (p: AcpProvider): Official => ({
+  has: () => hasProgram(p),
   signIn: (id, install) =>
     signInAcp(p, id, { url: onUrl, hint: (progress) => emit({ type: 'planLogin', progress }), code: (code) => emit({ type: 'planLogin', code }) }, install),
   account: (id) => acpAccount(p, id).catch(() => null),
@@ -41,6 +49,8 @@ const acp = (p: AcpProvider): Official => ({
 /** كل مزوّد وبرنامجه الرسمي. */
 const OFFICIAL: Record<Provider, Official> = {
   anthropic: {
+    has: hasClaude,
+    here: claudeHere,
     signIn: (id) => signIn(id, onUrl, (hint) => emit({ type: 'planLogin', hint })),
     account: planAccount,
     models: async (id) => {
@@ -52,6 +62,8 @@ const OFFICIAL: Record<Provider, Official> = {
     nobody: 'هذا الحساب ما فيه اشتراك Claude. سجّل بالحساب المشترك في Pro أو Max.'
   },
   openai: {
+    has: hasCodex,
+    here: codexHere,
     signIn: (id) => signInCodex(id, onUrl),
     account: codexAccount,
     models: codexModels,
@@ -68,9 +80,12 @@ interface SignInInput {
   name?: string
   id?: string
   install?: boolean
+  own?: boolean
 }
 interface Attempt {
   cancelled: boolean
+  /** المثبّت الشغال الآن. */
+  installer?: ChildProcessWithoutNullStreams
   /** معرّف الحساب الجديد وهو ينضاف. */
   id: string
 }
@@ -84,7 +99,57 @@ export function cancelPlanSignIn(): void {
   cancelAcpSignIn()
   if (!attempt) return
   attempt.cancelled = true
+  if (attempt.installer) killTree(attempt.installer)
   if (attempt.id) void closeAcp(attempt.id)
+}
+
+/** فيه تثبيت أو تسجيل دخول شغال الآن. */
+export const linking = (): boolean => attempt !== null
+
+export function planReady(provider: Provider): PlanReady {
+  const o = OFFICIAL[provider]
+  return { program: o.has(), own: !!o.here?.() && !listProfiles().some((p) => p.provider === provider && p.own) }
+}
+
+const STOPPED = 'ألغيت تسجيل الدخول.'
+
+/** Claude Code و Codex: إذا مو على الجهاز، تنزل حزمتهم الرسمية أول (Gemini و Muse في acp.ts). true: ثبّته الآن. */
+async function ensureProgram(provider: Provider, install: boolean, mine: Attempt): Promise<boolean> {
+  if ((provider !== 'anthropic' && provider !== 'openai') || OFFICIAL[provider].has()) return false
+  const name = provider === 'openai' ? 'Codex' : 'Claude Code'
+  if (!install) throw new UserError(`ما لقيت ${name} على جهازك. جرّب مرة ثانية، وجسر يثبّته لك.`)
+  try {
+    await (provider === 'openai' ? installCodex : installClaude)(progress, (c) => (mine.installer = c))
+  } catch (e) {
+    throw mine.cancelled ? new UserError(STOPPED) : e
+  } finally {
+    mine.installer = undefined
+    if (OFFICIAL[provider].has()) setMeta(installedKey(provider), String(Date.now()))
+  }
+  if (mine.cancelled) throw new UserError(STOPPED)
+  progress('')
+  return true
+}
+
+const installedKey = (provider: Provider): string => `installedAt:${provider}`
+const triedKey = (provider: Provider): string => `triedAt:${provider}`
+const FRESH_FOR = 14 * 24 * 3_600_000
+const TRY_AGAIN = 24 * 3_600_000
+
+/** البرنامج اللي ثبّته جسر ما يحدّثه أحد غيره (مع VS Code الإضافة تحدّثه): كل أسبوعين نحدّثه بهدوء، إلا وهو شغال. */
+export async function refreshPrograms(): Promise<void> {
+  for (const provider of ['anthropic', 'openai'] as const) {
+    const at = Number(getMeta(installedKey(provider)) ?? 0)
+    if (!at || Date.now() - at < FRESH_FOR || !listProfiles().some((p) => p.provider === provider && p.kind === 'plan')) continue
+    // ما نجح التحديث؟ التنزيل كبير، فما نعيده إلا بعد يوم.
+    if (Date.now() - Number(getMeta(triedKey(provider)) ?? 0) < TRY_AGAIN) continue
+    if (provider === 'openai' ? codexBusy() : claudeBusy()) continue
+    setMeta(triedKey(provider), String(Date.now()))
+    await (provider === 'openai' ? installCodex : installClaude)(() => undefined).then(
+      (ok) => ok && setMeta(installedKey(provider), String(Date.now())),
+      () => undefined
+    )
+  }
 }
 
 /** يربط حسابًا جديدًا، أو يسجّل دخول حساب موجود من جديد. واحد في كل مرة: اللي قبله يتلغي وينظف وراه أول. */
@@ -93,7 +158,7 @@ export function signInPlan(input: SignInInput): Promise<Profile> {
   const mine: Attempt = { cancelled: false, id: '' }
   attempt = mine
   const work = running.then(() => {
-    if (mine.cancelled) throw new UserError('ألغيت تسجيل الدخول.')
+    if (mine.cancelled) throw new UserError(STOPPED)
     return link(input, mine)
   })
   running = work.catch(() => undefined).then(() => void (attempt === mine && (attempt = null)))
@@ -105,7 +170,7 @@ async function link(input: SignInInput, mine: Attempt): Promise<Profile> {
   if (input.id && existing?.kind !== 'plan') throw new UserError('الحساب غير موجود.')
   const provider = existing?.provider ?? input.provider
   const official = OFFICIAL[provider]
-  const name = String(input.name ?? '').replace(/\s+/g, ' ').trim()
+  const name = String(input.name ?? '').replace(/\s+/g, ' ').trim() || (input.own ? 'VS Code' : '')
   if (!existing) {
     if (!name) throw new UserError('اكتب اسمًا للحساب، مثل: الأول أو الثاني.')
     if (name.length > 40) throw new UserError('اسم الحساب أطول من ٤٠ حرفًا.')
@@ -118,29 +183,43 @@ async function link(input: SignInInput, mine: Attempt): Promise<Profile> {
     // أكثر من اشتراك من نفس المزوّد: مثل Claude، كل واحد بمجلده، وتنقل بينهم أنت (ما فيه تحويل تلقائي بينهم).
   }
 
+  const own = existing ? existing.own : input.own === true
+  const app = provider === 'openai' ? 'إضافة ChatGPT' : 'إضافة Claude Code'
+  if (own && !existing && !planReady(provider).own) throw new UserError(`ما لقيت دخولًا جديدًا من ${app} في VS Code. سجّل دخولك هناك، ثم جرّب.`)
+  const installed = await ensureProgram(provider, input.install === true, mine)
+
   const id = existing?.id ?? uuid()
-  if (!existing) mine.id = id
+  if (!existing) {
+    mine.id = id
+    if (own) setOwn(id, true)
+  }
   const undo = async (entered = true): Promise<void> => {
     await official.forget(id, entered)
     if (existing) setSignedOut(id)
+    else setOwn(id, false)
     emit({ type: 'profiles' })
   }
   try {
-    await official.signIn(id, input.install === true)
+    // دخول VS Code موجود من قبل: ما نفتح صفحة ولا نغيّره. ونفس الشيء إذا الناقص كان البرنامج بس، والدخول باقي.
+    const kept = own || (existing && official.has() && (installed || lostProgram(id)) && (await official.account(id).catch(() => null)))
+    if (mine.cancelled) throw new UserError(STOPPED)
+    if (!kept) await official.signIn(id, input.install === true)
   } catch (e) {
     if (!existing) await undo(false)
     throw e
   }
-  const account = await official.account(id)
+  const account = await (own ? official.account(id).catch(() => null) : official.account(id))
+  if (own && existing && mine.cancelled) throw new UserError(STOPPED)
   if (!account) {
     await undo()
-    throw new UserError(official.nobody)
+    throw new UserError(own ? `ما لقيت اشتراكًا مسجّل دخوله في ${app}. افتح VS Code وسجّل دخولك هناك، ثم جرّب.` : official.nobody)
   }
-  const twin = listProfiles().find((p) => p.id !== id && p.provider === provider && p.kind === 'plan' && p.hasKey && account.email && p.email === account.email)
+  // حساب VS Code يتبدّل من هناك: ما نطلّع حسابًا مربوطًا من قبل بسببه.
+  const twin = listProfiles().find((p) => p.id !== id && !(existing && !own && p.own) && p.provider === provider && p.kind === 'plan' && p.hasKey && account.email && p.email === account.email)
   if (twin) {
     await undo()
     throw new UserError(
-      `هذا نفس حساب «${twin.name}» (${account.email}). بدّل الحساب في ${provider === 'openai' ? 'chatgpt.com' : 'claude.ai'} أولًا، أو افتح الرابط في نافذة خاصة.`
+      own ? `حسابك في VS Code (${account.email}) مربوط هنا من قبل باسم «${twin.name}».` : `هذا نفس حساب «${twin.name}» (${account.email}). بدّل الحساب في ${provider === 'openai' ? 'chatgpt.com' : 'claude.ai'} أولًا، أو افتح الرابط في نافذة خاصة.`
     )
   }
   if (!existing) {
@@ -208,6 +287,14 @@ const MODELS_EVERY = 12 * 3_600_000
 /** عند فتح جسر: يحدّث الحسابات التي قراءتها قديمة، واحدًا بعد الآخر. */
 export async function refreshAllUsage(): Promise<void> {
   for (const p of listProfiles()) {
+    // بدّلت حسابك في VS Code؟ يظهر هنا إيميل الحساب اللي يرد فعلًا.
+    if (p.own) {
+      const account = await OFFICIAL[p.provider].account(p.id).catch(() => null)
+      if (account && (account.email !== p.email || account.plan !== p.plan || !p.hasKey)) {
+        setPlanAccount(p.id, account)
+        emit({ type: 'profiles' })
+      }
+    }
     // تنزل إصدارات جديدة: القائمة من برنامج المزوّد نفسه، بدون رسالة تنحسب.
     const key = `modelsAt:${p.id}`
     // إلا Muse: برنامجه ثقيل وقت التشغيل، فتحدّثها أنت من مربع النموذج.

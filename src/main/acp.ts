@@ -1,18 +1,17 @@
 import { app, shell } from 'electron'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { ModelInfo } from '../shared/types'
 import { openGate, type Gate } from './approvals'
-import { promptFrom, SessionLost, SignedOut, type PlanAccount, type PlanStreamOptions } from './claudeCode'
+import { NoProgram, promptFrom, SessionLost, SignedOut, type PlanAccount, type PlanStreamOptions } from './claudeCode'
 import { count, obj, type Json } from './codex'
 import { ProviderStop, UserError } from './errors'
-import { BASIC_ENV } from './mcp'
+import { basics, runInstaller, trusted, wingetFile, type Installer, type Vendor } from './official'
 import { AbortedError } from './providers/errors'
 import { museEfforts } from './providers/meta'
 import type { StreamResult } from './providers/types'
-import { getMeta, setMeta } from './repo'
 import { blockWriter } from './tools'
 import { killTree } from './tools/terminal'
 import { pieces } from './vision'
@@ -33,7 +32,7 @@ const IDLE_EMPTY: Record<AcpProvider, number> = { google: 20_000, meta: 3 * MINU
 /** Muse ياخذ نص دقيقة أو أكثر لين يجهز على جهاز مشغول. */
 const START = 3 * MINUTE
 
-const NAME: Record<AcpProvider, { ai: string; program: string; company: string; signer: RegExp; size: string }> = {
+const NAME: Record<AcpProvider, Vendor & { ai: string }> = {
   google: { ai: 'Gemini', program: 'Antigravity', company: 'Google', signer: /\bO=Google LLC\b/, size: 'حوالي ٣٢٠ م.ب' },
   meta: { ai: 'Muse', program: 'Muse Code', company: 'Meta', signer: /\bO="?Meta Platforms, Inc/, size: 'حوالي ٤١٠ م.ب' }
 }
@@ -46,6 +45,8 @@ interface Program {
   node: boolean
 }
 
+const AGY = 'Google.AntigravityCLI'
+
 const testProgram = (p: AcpProvider): string | undefined =>
   app.isPackaged ? undefined : process.env[p === 'google' ? 'JISR_TEST_AGY' : 'JISR_TEST_MUSE']
 
@@ -57,7 +58,7 @@ function findProgram(p: AcpProvider): Program | null {
   if (test !== undefined) return existsSync(test) ? { file: process.execPath, lead: [test], node: true } : null
   if (p === 'google') {
     const path = (process.env['PATH'] ?? '').split(delimiter).filter(Boolean)
-    const file = [join(local(), 'agy', 'bin'), ...path].map((d) => join(d, 'agy.exe')).find((f) => existsSync(f))
+    const file = [join(local(), 'agy', 'bin'), ...path].map((d) => join(d, 'agy.exe')).find((f) => existsSync(f)) ?? wingetFile(AGY, /^agy\.exe$/i)
     return file ? { file, lead: [], node: false } : null
   }
   // مشغّل Meta يحط كل نسخة بملفها: نأخذ الأحدث.
@@ -70,47 +71,6 @@ function findProgram(p: AcpProvider): Program | null {
 }
 
 export const hasProgram = (p: AcpProvider): boolean => findProgram(p) !== null
-
-function powershell(command: string, env: NodeJS.ProcessEnv, timeout: number, track?: (c: ChildProcessWithoutNullStreams) => void): Promise<{ code: number | null; out: string }> {
-  return new Promise((resolve) => {
-    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command], { env, windowsHide: true, stdio: 'pipe' })
-    children.add(child)
-    track?.(child)
-    let out = ''
-    const add = (d: string): void => void (out = (out + d).slice(-20_000))
-    child.stdout.setEncoding('utf8').on('data', add)
-    child.stderr.setEncoding('utf8').on('data', add)
-    child.stdin.on('error', () => undefined)
-    child.stdin.end()
-    const timer = setTimeout(() => killTree(child), timeout)
-    const end = (code: number | null): void => {
-      clearTimeout(timer)
-      children.delete(child)
-      resolve({ code, out })
-    }
-    child.on('close', end)
-    child.on('error', () => end(null))
-  })
-}
-
-/** قبل أول تشغيل لكل نسخة: لازم يكون موقّعًا من Google أو Meta نفسها. */
-async function trusted(p: AcpProvider, file: string): Promise<void> {
-  const key = `signed:${file}`
-  const { mtimeMs, size } = statSync(file)
-  const mark = `${mtimeMs}|${size}`
-  if (getMeta(key) === mark) return
-  const { code, out } = await powershell(
-    "$s = Get-AuthenticodeSignature -LiteralPath $env:JISR_FILE; Write-Output ($s.Status.ToString() + '|' + $s.SignerCertificate.Subject)",
-    { ...basics(), JISR_FILE: file },
-    2 * MINUTE
-  )
-  if (code !== 0) throw new UserError(`ما قدرت أفحص توقيع برنامج ${NAME[p].program}. جرّب مرة ثانية.`)
-  const [status, subject] = [out.split('|')[0].trim(), out.slice(out.indexOf('|') + 1)]
-  if (status !== 'Valid' || !NAME[p].signer.test(subject)) {
-    throw new UserError(`برنامج ${NAME[p].program} على جهازك ما قدرت أتأكد أنه من ${NAME[p].company}، فما شغّلته. احذفه وثبّته من جديد.`)
-  }
-  setMeta(key, mark)
-}
 
 const baseDir = (): string => join(app.getPath('userData'), 'acp-accounts')
 
@@ -125,10 +85,6 @@ function emptyDir(): string {
   mkdirSync(cwd, { recursive: true })
   return cwd
 }
-
-/** الأساسيات والبروكسي بس: مفاتيحك الثانية على الجهاز (OpenAI و GitHub وغيرها) ما توصل لهم. */
-const basics = (): NodeJS.ProcessEnv =>
-  Object.fromEntries(Object.entries(process.env).filter(([k]) => BASIC_ENV.test(k) || /^((https?|all|no)_proxy|ssl_cert_(file|dir)|os|number_of_processors|public|allusersprofile|commonprogramfiles|programw6432|processor_architew6432)$/i.test(k)))
 
 function environment(p: AcpProvider, home: string, node: boolean): NodeJS.ProcessEnv {
   const env = basics()
@@ -180,8 +136,8 @@ const children = new Set<ChildProcessWithoutNullStreams>()
 
 async function start(p: AcpProvider, id: string, args: string[]): Promise<ChildProcessWithoutNullStreams> {
   const program = findProgram(p)
-  if (!program) throw new SignedOut(`برنامج ${NAME[p].program} ما عاد على جهازك. سجّل دخول هذا الحساب من الإعدادات، وجسر يثبّته لك.`)
-  if (!program.node) await trusted(p, program.file)
+  if (!program) throw new NoProgram(`برنامج ${NAME[p].program} ما عاد على جهازك. سجّل دخول هذا الحساب من الإعدادات، وجسر يثبّته لك.`)
+  if (!program.node) await trusted(NAME[p], program.file)
   const child = spawn(program.file, [...program.lead, ...args], {
     cwd: emptyDir(),
     env: environment(p, prepareHome(p, id), program.node),
@@ -218,44 +174,19 @@ async function short(p: AcpProvider, id: string, args: string[]): Promise<number
 
 /* ───────── التثبيت بضغطة منك ───────── */
 
-const INSTALL: Record<AcpProvider, string> = {
-  google: "& ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing 'https://antigravity.google/cli/install.ps1'))) --skip-path --skip-aliases",
-  meta: "& ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing 'https://dev.meta.ai/install.ps1')))"
+const INSTALL: Record<AcpProvider, Omit<Installer, 'done'>> = {
+  google: { winget: AGY },
+  meta: { script: "& ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing 'https://dev.meta.ai/install.ps1')))", from: museDir(), env: { MUSE_NO_MODIFY_PATH: '1', MUSE_LOGIN: '0' } }
 }
 
-const sizeOf = (dir: string): number => {
-  try {
-    return readdirSync(dir, { withFileTypes: true }).reduce((n, f) => n + (f.isFile() ? statSync(join(dir, f.name)).size : 0), 0)
-  } catch {
-    return 0
-  }
-}
-
-/** يشغّل مثبّت Google أو Meta الرسمي كما هو، في مكانه المعتاد، وبدون تغيير PATH. */
+/** برنامج Google من حزمته الرسمية في winget. وبرنامج Meta ما له حزمة: مثبّته الرسمي كما هو، بدون تغيير PATH. */
 async function install(p: AcpProvider, say: (text: string) => void, track: (c: ChildProcessWithoutNullStreams) => void): Promise<void> {
-  if (testProgram(p) !== undefined) throw new UserError(`ما قدرت أثبّت ${NAME[p].program}.`)
-  const { program, company, size } = NAME[p]
-  say(`ينزّل ${program} من ${company} (${size})…`)
-  const from = p === 'google' ? join(local(), 'antigravity', 'staging') : museDir()
-  // مثبّت Google ينسى نسخة التنزيل وراه (٣٢٠ م.ب).
-  const left = p === 'google' ? join(from, 'agy.exe') : ''
-  const mine = left && !existsSync(left)
-  const timer = setInterval(() => {
-    const mb = Math.round(sizeOf(from) / 1024 / 1024)
-    if (mb > 0) say(`ينزّل ${program} من ${company} (${size}). نزل ${mb.toLocaleString('ar-u-nu-arab')} م.ب`)
-  }, 2_000)
-  try {
-    const env = { ...basics(), MUSE_NO_MODIFY_PATH: '1', MUSE_LOGIN: '0' }
-    const command = `$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; ${INSTALL[p]}`
-    const { code, out } = await powershell(command, env, 30 * MINUTE, track)
-    if (!hasProgram(p)) {
-      console.error(`[install ${p}]`, code, out.slice(-1_000))
-      throw new UserError(`ما اكتمل تنزيل ${program}. تأكد من الإنترنت والمساحة، ثم جرّب مرة ثانية.`)
-    }
-  } finally {
-    clearInterval(timer)
-    if (mine) rmSync(left, { force: true })
+  const test = testProgram(p)
+  if (test !== undefined) {
+    if (!process.env['JISR_TEST_INSTALL']) throw new UserError(`ما قدرت أثبّت ${NAME[p].program}.`)
+    return copyFileSync(process.env['JISR_TEST_INSTALL'], test)
   }
+  await runInstaller(NAME[p], { ...INSTALL[p], done: () => hasProgram(p) }, say, track)
 }
 
 /* ───────── الاتصال بالبرنامج: سطر JSON لكل رسالة ───────── */

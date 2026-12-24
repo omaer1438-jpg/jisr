@@ -472,14 +472,28 @@ test('كل شيء يبقى بعد إعادة التشغيل، والحذف يس�
   assert.equal(await page.evaluate(async () => (await window.jisr.groups.list())[0].count), threads)
 })
 
-test('بدون Claude Code على الجهاز: رسالة تقول وش تثبّت', async () => {
-  const k = await startJisr({ seed: null, claude: join(fake, 'missing.mjs'), fake })
+test('بدون Claude Code على الجهاز: يقول وش بيثبّت، ثم يثبّته ويكمل الدخول', async () => {
+  const k = await startJisr({ seed: null, claude: join(fake, 'missing.mjs'), fake, env: { JISR_TEST_INSTALL: claude } })
   try {
+    // بدون موافقتك ما يثبّت شيئًا.
+    await assert.rejects(k.page.evaluate(() => window.jisr.plans.signIn({ provider: 'anthropic', name: 'س' })), /ما لقيت Claude Code على جهازك/)
+    assert.equal(existsSync(join(fake, 'missing.mjs')), false)
     await k.page.getByRole('button', { name: 'اربط حساباتك' }).click()
     await k.page.getByRole('button', { name: /اربط اشتراك Claude/ }).click()
     await k.page.locator('.plan-form input').fill('الأول')
-    await k.page.getByRole('button', { name: 'سجّل الدخول', exact: true }).click()
-    await k.page.waitForFunction(() => /ما لقيت Claude Code على جهازك/.test(document.querySelector('.toast-error')?.textContent ?? ''))
+    await k.page.getByText(/ينزّل ويثبّت البرنامج الرسمي Claude Code من Anthropic/).waitFor()
+    browser('new@example.com')
+    await k.page.getByRole('button', { name: 'ثبّت البرنامج وسجّل الدخول' }).click()
+    await until(k.page, async () => (await window.jisr.profiles.list())[0]?.email === 'new@example.com')
+
+    // اختفى البرنامج ثم رجع: الدخول باقي، فما تنفتح صفحة دخول جديدة.
+    rmSync(join(fake, 'missing.mjs'))
+    await k.page.getByRole('button', { name: 'رجوع للمحادثات' }).click()
+    await sendMessage(k.page, 'هلا')
+    await until(k.page, async () => (await window.jisr.profiles.list())[0].hasKey === false)
+    const logins = calls('login').length
+    const back = await k.page.evaluate(async () => window.jisr.plans.signIn({ provider: 'anthropic', id: (await window.jisr.profiles.list())[0].id, install: true }))
+    assert.deepEqual([back.hasKey, back.email, calls('login').length], [true, 'new@example.com', logins])
     assert.deepEqual(mainErrors(k.mainLog), [])
   } finally {
     await k.close()

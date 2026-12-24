@@ -1,6 +1,7 @@
 import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 import { readFileSync } from 'node:fs'
+import { english } from './i18n/plugin'
 
 /** أدوات فك صور السكانر من pdfjs، بأسمائها مثل ما تطلبها المكتبة. */
 const pdfWasm = {
@@ -12,6 +13,7 @@ const pdfWasm = {
 
 export default defineConfig({
   main: {
+    plugins: [english('main')],
     build: {
       // voice-engine عملية لحالها، ومكتبتها الأصلية ما تنحزم.
       rollupOptions: { input: { index: 'src/main/index.ts', 'voice-engine': 'src/main/voice-engine.ts' }, external: ['onnxruntime-node'] }
@@ -20,6 +22,6 @@ export default defineConfig({
   preload: {},
   renderer: {
     build: { minify: true },
-    plugins: [react(), pdfWasm]
+    plugins: [english('renderer'), react(), pdfWasm]
   }
 })

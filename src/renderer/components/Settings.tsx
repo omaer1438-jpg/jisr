@@ -8,6 +8,7 @@ import { AddProfile } from './AddAccount'
 import { AddPlan, PlanDetails } from './PlanAccounts'
 import { ExtrasList } from './Extras'
 import { UpdateCard } from './Update'
+import { LanguagePick } from './LanguagePick'
 import { PluginManager } from './PluginManager'
 import { Toggle } from './Toggle'
 
@@ -19,6 +20,7 @@ const TABS: [SettingsTab, string][] = [
   ['prompts', 'التعليمات الخفية'],
   ['schedule', 'الجدولة والتكملة'],
   ['plugins', 'الإضافات'],
+  ['language', 'اللغة · Language'],
   ['update', 'التحديث']
 ]
 
@@ -82,6 +84,14 @@ export function SettingsView() {
           {tab === 'prompts' && <PromptsSection />}
           {tab === 'schedule' && <ScheduleSection />}
           {tab === 'plugins' && <PluginsSection />}
+          {tab === 'language' && (
+            <div className="section">
+              <SectionHead title="اللغة" hint="يقفل جسر ويفتح باللغة الجديدة. محادثاتك وكلامك يبقون مثل ما كتبتهم." />
+              <Card delay={1} className="card-pad">
+                <LanguagePick />
+              </Card>
+            </div>
+          )}
           {tab === 'update' && (
             <div className="section">
               <SectionHead title="التحديث" hint="آخر نسخة من جسر تنزل من صفحته على GitHub." />
@@ -229,13 +239,14 @@ function ProfileRow({ p }: { p: Profile }) {
         <button
           className="icon-btn icon-btn-sm2"
           aria-label={`حذف ${profileLabel(p)}`}
-          title={p.kind === 'plan' ? 'حذف الحساب وتسجيل خروجه' : 'حذف الحساب ومفتاحه'}
+          title={p.own ? 'فك ربط الحساب' : p.kind === 'plan' ? 'حذف الحساب وتسجيل خروجه' : 'حذف الحساب ومفتاحه'}
           onClick={() =>
             setDialog({
               type: 'confirm',
               title: 'حذف الحساب؟',
-              body:
-                p.kind === 'plan'
+              body: p.own
+                ? `جسر يفك ربط «${profileLabel(p)}» بس. دخولك في VS Code واشتراكك والمحادثات تبقى.`
+                : p.kind === 'plan'
                   ? `جسر يسجّل خروج «${profileLabel(p)}» ويحذفه من عنده. اشتراكك والمحادثات تبقى.`
                   : `«${profileLabel(p)}» ومفتاحه المحفوظ سيُحذفان من جهازك. المحادثات تبقى.`,
               confirmLabel: 'حذف',

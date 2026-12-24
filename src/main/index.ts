@@ -8,11 +8,13 @@ import { stopCodex } from './codex'
 import { closeDatabase, openDatabase } from './db'
 import { scanDownloads, watchDownloads } from './importers'
 import { registerIpc } from './ipc'
+import { language } from './lang'
 import { syncGoogleChat } from './accounts'
 import { startScheduler, stopScheduler } from './jobs'
 import { fastJobs } from './net'
 import { removeEmptyThreads } from './library'
-import { refreshAllUsage, refreshStaleUsage } from './plans'
+import { stopInstalls } from './official'
+import { refreshAllUsage, refreshPrograms, refreshStaleUsage } from './plans'
 import { getSettings, insertGroup, listGroups, settleInterrupted } from './repo'
 import { seedDemo } from './seed'
 import { registerSchemes } from './voice'
@@ -52,6 +54,7 @@ function createWindow(): void {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      additionalArguments: [`--jisr-language=${language}`],
       sandbox: true,
       // ما فيه مدقق إملائي للعربي، وتشغيله ياخذ رام بلا فايدة.
       spellcheck: false
@@ -116,6 +119,8 @@ if (!app.requestSingleInstanceLock()) {
       void refreshAllUsage()
       // بعد فتح جسر: كل ما رجعت له، وكل ٣ دقائق وهو قدامك. في الخلفية لا شيء.
       if (fastJobs) return
+      setTimeout(() => void refreshPrograms(), 3 * 60_000).unref()
+      setInterval(() => void refreshPrograms(), 3_600_000).unref()
       app.on('browser-window-focus', refreshStaleUsage)
       setInterval(() => BrowserWindow.getFocusedWindow() && refreshStaleUsage(), 3 * 60_000).unref()
     }, 2_000)
@@ -130,6 +135,7 @@ if (!app.requestSingleInstanceLock()) {
     stopClaudeCode()
     stopCodex()
     stopAcp()
+    stopInstalls()
     stopExtras()
     stopScheduler()
     watchDownloads(false)

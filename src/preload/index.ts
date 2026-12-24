@@ -4,6 +4,9 @@ import type { JisrApi, JisrEvent } from '../shared/types'
 // الجسر الوحيد بين الواجهة والعملية الرئيسية. لا يمر منه أي مفتاح API للواجهة:
 // المفتاح يُرسل مرة واحدة عند إضافة الحساب، ويُحفظ مشفّرًا في العملية الرئيسية.
 
+// اللغة لازم تنعرف قبل ما تتحمّل الواجهة، فتجي مع التشغيل.
+const language = process.argv.includes('--jisr-language=en') ? 'en' : 'ar'
+
 type Result = { ok: true; data: unknown } | { ok: false; error: string }
 
 async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
@@ -14,6 +17,8 @@ async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
 
 const api: JisrApi = {
   platform: process.platform,
+  language,
+  setLanguage: (to) => call('language:set', to),
   bootstrap: () => call('bootstrap'),
   profiles: {
     list: () => call('profiles:list'),
@@ -146,7 +151,7 @@ const api: JisrApi = {
       // المسار يكفي ويوفّر الذاكرة. ملف بدون مسار (منسوخ من برنامج) ننقل بايتاته.
       const path = webUtils.getPathForFile(file)
       if (path) return call('files:zip', { name: file.name, path })
-      if (file.size > 200 * 1024 * 1024) throw new Error('الملف المضغوط كبير. احفظه على جهازك واسحبه من هناك.')
+      if (file.size > 200 * 1024 * 1024) throw new Error(language === 'en' ? 'The ZIP is large. Save it on your PC and drag it from there.' : 'الملف المضغوط كبير. احفظه على جهازك واسحبه من هناك.')
       return call('files:zip', { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })
     },
     importZip: (file) => call('files:importZip', file)

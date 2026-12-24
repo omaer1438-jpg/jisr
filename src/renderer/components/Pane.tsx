@@ -4,6 +4,7 @@ import { api, errorText, ownWords, useStore, type Message, type Profile } from '
 import { takeOvers } from '../../shared/rules'
 import { LANES } from '../../shared/team'
 import { authorColor, authorLabel, num, profileLabel } from '../format'
+import { OtherLanguage } from './LanguagePick'
 import { UserText } from './RichText'
 import { Markdown } from './Markdown'
 import { Wordmark } from './Logo'
@@ -347,6 +348,7 @@ function EmptyState() {
             <Download size={16} strokeWidth={1.75} aria-hidden />
             استورد محادثاتك القديمة
           </button>
+          <OtherLanguage />
         </div>
       )}
     </div>

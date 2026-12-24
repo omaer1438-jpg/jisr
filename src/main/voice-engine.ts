@@ -9,7 +9,8 @@ import { limit, spell, type VoiceReply, type VoiceRequest } from '../shared/voic
 
 const RATE = 16_000
 /** أول رموز Whisper: عربي، مكتوب كما قيل، بدون توقيت. */
-const START = [50258, 50272, 50360, 50364]
+// الثاني لغة الكلام عند Whisper: إنجليزي أو عربي.
+const START = [50258, process.argv[3] === 'en' ? 50259 : 50272, 50360, 50364]
 const END = 50257
 const VOCAB = 51866
 

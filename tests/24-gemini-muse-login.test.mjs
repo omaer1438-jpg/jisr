@@ -2,7 +2,7 @@
 
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { contrastFailures } from './helpers/checks.mjs'
@@ -10,9 +10,11 @@ import { mainErrors, replies, root, sendMessage, sleep, startJisr, until, waitId
 
 const dir = mkdtempSync(join(tmpdir(), 'jisr-fake-acp-'))
 const program = join(root, 'tests/helpers/fake-acp.mjs')
+const museProgram = join(dir, 'muse.mjs')
 let j, page
 before(async () => {
-  j = await startJisr({ agy: program, muse: program, env: { JISR_FAKE_ACP: dir, GEMINI_API_KEY: 'leak', META_API_KEY: 'leak', OPENAI_API_KEY: 'leak', GITHUB_TOKEN: 'leak' } })
+  copyFileSync(program, museProgram)
+  j = await startJisr({ agy: program, muse: museProgram, env: { JISR_TEST_INSTALL: program, JISR_FAKE_ACP: dir, GEMINI_API_KEY: 'leak', META_API_KEY: 'leak', OPENAI_API_KEY: 'leak', GITHUB_TOKEN: 'leak' } })
   page = j.page
 })
 after(async () => {
@@ -232,6 +234,25 @@ test('نموذج ثانٍ ما يرد باسم اللي اخترته، والن�
   control({})
   assert.match((await say('⚠ error في النص')).text, /⚠ error في النص/)
   assert.equal((await profile('google')).id, id)
+})
+
+test('انحذف برنامج Muse: زر الدخول يثبّته من جديد ويفتح صفحة Meta، وما يقول «انربط» وهو ناقص', async () => {
+  const { id, hasKey } = await profile('meta')
+  assert.equal(hasKey, true)
+  rmSync(museProgram)
+  // جهد ثانٍ يحتاج تشغيل جديد للبرنامج.
+  await page.evaluate((x) => window.jisr.profiles.update(x, { effort: 'low' }), id)
+  await use(id)
+  await fresh()
+  await sendMessage(page, 'هلا')
+  await until(page, async (x) => (await window.jisr.profiles.list()).some((p) => p.id === x && !p.hasKey), id)
+  const before = log('authenticate', 'muse').length
+  writeFileSync(join(dir, 'browser.json'), '{}')
+  const p = await page.evaluate((x) => window.jisr.plans.signIn({ provider: 'meta', id: x, install: true }), id)
+  assert.deepEqual([p.hasKey, existsSync(museProgram), log('authenticate', 'muse').length], [true, true, before + 1])
+  assert.equal((await say('رجعت')).text, 'رد Muse على: «رجعت»')
+  await use((await profile('google')).id)
+  await fresh()
 })
 
 test('الحد، والدخول المنتهي: رسالة واضحة، وزر دخول من جديد', async () => {

@@ -5,7 +5,7 @@ import { findMentions } from '../shared/mentions'
 import { canTakeOver, effortOf, withOwn } from '../shared/rules'
 import { handoffIn } from '../shared/handoff'
 import { setNext, workNote, workOf } from './work'
-import { SessionLost, SignedOut } from './claudeCode'
+import { NoProgram, SessionLost, SignedOut } from './claudeCode'
 import { all, get, run, transaction, uuid } from './db'
 import { fitToWindow, providerName, render, systemFor, threadTurns, type Turn } from './context'
 import { ProviderStop, UserError } from './errors'
@@ -61,6 +61,8 @@ export interface Work {
 
 const work = new Map<string, Work>()
 
+/** أي محادثة فيها رد شغال. */
+export const anyBusy = (): boolean => work.size > 0
 export function isBusy(threadId: string): boolean {
   return work.has(threadId)
 }
@@ -384,7 +386,7 @@ async function generateOne(o: ReplyOptions): Promise<Outcome> {
       return { ok: false, aborted: true, message: done(finishMessage(msg.id, { content: text, status: 'stopped' })) }
     }
     if (err instanceof SignedOut) {
-      setSignedOut(profile.id)
+      setSignedOut(profile.id, err instanceof NoProgram)
       emit({ type: 'profiles' })
     }
     if (err instanceof ProviderStop && profile.kind === 'plan') void refreshPlanUsage(profile.id)

@@ -22,7 +22,7 @@ const serverName = (name: string): string => name.replace(/^plugin:/, '').replac
 
 export function PluginManager() {
   const profiles = useStore((s) => s.profiles)
-  const plans = profiles.filter((p) => p.kind === 'plan' && (p.provider === 'anthropic' || p.provider === 'openai'))
+  const plans = profiles.filter((p) => p.kind === 'plan' && !p.own && (p.provider === 'anthropic' || p.provider === 'openai'))
   const [chosen, setChosen] = useState('')
   const p = plans.find((x) => x.id === chosen) ?? plans[0]
   const setView = useStore((s) => s.setView)
@@ -30,7 +30,7 @@ export function PluginManager() {
   if (!p) {
     return (
       <div className="card plugin-empty">
-        <p>تطبيقات حسابك وإضافاته تجي مع اشتراك Claude أو ChatGPT. اربط حسابك أولًا.</p>
+        <p>{profiles.some((x) => x.own) ? 'الحساب المربوط بدخول VS Code إضافاته تبقى هناك. تبيها في جسر؟ اربط حسابًا بتسجيل الدخول.' : 'تطبيقات حسابك وإضافاته تجي مع اشتراك Claude أو ChatGPT. اربط حسابك أولًا.'}</p>
         <button className="btn btn-primary" onClick={() => setView('settings', 'accounts')}>
           اربط حسابك
         </button>

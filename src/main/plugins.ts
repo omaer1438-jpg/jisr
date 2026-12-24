@@ -12,6 +12,7 @@ const MINUTE = 60_000
 function planProfile(id: string): Profile {
   const p = getProfile(id)
   if (p?.kind !== 'plan' || p.provider !== 'anthropic') throw new UserError('الإضافات لاشتراكات Claude فقط.')
+  if (p.own) throw new UserError('هذا الحساب مربوط بدخول VS Code، وإضافاته تبقى هناك.')
   return p
 }
 

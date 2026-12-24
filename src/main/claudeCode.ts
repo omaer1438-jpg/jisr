@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { freemem, homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -11,12 +11,14 @@ import { blockWriter } from './tools'
 import { claudeBlocks, pieces } from './vision'
 import { uuid } from './db'
 import { ProviderStop, UserError } from './errors'
-import { getMeta, setMeta } from './repo'
+import { checked, fromWinget, runInstaller, trusted, wingetFile, type Vendor } from './official'
+import { getMeta, isOwn, setMeta } from './repo'
 import { AbortedError } from './providers/errors'
 import type { StreamOptions, StreamResult } from './providers/types'
 
 // حسابات الاشتراك (Pro و Max): جسر يشغّل برنامج Claude Code الأصلي كما نشرته Anthropic بدون تعديل،
 // وهو الذي يسجّل الدخول ويتصل ويحسب الاستخدام من اشتراكك. لكل حساب مجلد إعدادات مستقل (CLAUDE_CONFIG_DIR).
+// أو دخولك الموجود في VS Code (isOwn): نفس مجلد البرنامج الأصلي، بدون إعداداته ولا إضافاته، وما نغيّر فيه شيئًا.
 // جسر لا يقرأ بيانات الدخول ولا ينسخها ولا يرسلها لأي مكان.
 
 const ID = /^[0-9a-f-]{36}$/
@@ -58,6 +60,9 @@ export function claudeVersion(raw: string, family: string): ModelInfo | null {
 
 /** انتهى تسجيل دخول الحساب. */
 export class SignedOut extends UserError {}
+
+/** البرنامج الرسمي نفسه مو على الجهاز. الدخول المحفوظ غالبًا باقي. */
+export class NoProgram extends SignedOut {}
 
 /** جلسة Claude Code المحفوظة اختفت (ينظفها البرنامج بعد ٣٠ يومًا). نبدأ جلسة جديدة بالمحادثة كاملة. */
 export class SessionLost extends Error {}
@@ -103,12 +108,54 @@ function findProgram(): { file: string; lead: string[]; node: boolean } | null {
     }
   }
   const path = (process.env['PATH'] ?? '').split(delimiter).filter(Boolean)
-  for (const file of new Set([join(homedir(), '.local', 'bin', exe), ...path.map((d) => join(d, exe))])) {
-    if (existsSync(file)) found.push({ file, version: askVersion(file) })
+  for (const file of new Set([installed(), join(homedir(), '.local', 'bin', exe), ...path.map((d) => join(d, exe))])) {
+    // ما انفحص توقيعه للحين: ما نشغّله حتى عشان نسأله عن نسخته.
+    if (file && existsSync(file)) found.push({ file, version: fromWinget(file) && !checked(file) ? [0, 0, 0] : askVersion(file) })
   }
   found.sort((a, b) => newerFirst(a.version, b.version))
   return found[0] ? { file: found[0].file, lead: [], node: false } : null
 }
+
+export const hasClaude = (): boolean => findProgram() !== null
+
+const VENDOR: Vendor = { program: 'Claude Code', company: 'Anthropic', signer: /\bO="?Anthropic, PBC/, size: 'حوالي ٣١٥ م.ب' }
+const PACKAGE = 'Anthropic.ClaudeCode'
+const installed = (): string | undefined => wingetFile(PACKAGE, /^claude\.exe$/i)
+
+/** يثبّت حزمة Anthropic الرسمية من winget، أو يحدّثها إذا كانت مثبّتة. */
+export async function installClaude(say: (text: string) => void, track?: (c: ChildProcessWithoutNullStreams) => void): Promise<boolean> {
+  const test = app.isPackaged ? undefined : process.env['JISR_TEST_CLAUDE']
+  if (test !== undefined) {
+    say('ينزّل Claude Code من Anthropic…')
+    copyFileSync(process.env['JISR_TEST_INSTALL'] ?? '', test)
+    return true
+  }
+  const ok = await runInstaller(VENDOR, { winget: PACKAGE, done: () => !!installed() }, say, track)
+  await trusted(VENDOR, installed()!)
+  return ok
+}
+
+/** البرنامج اللي بيشتغل، بعد ما ينفحص توقيعه إذا جابه winget. */
+async function program(): Promise<ReturnType<typeof findProgram>> {
+  let p = findProgram()
+  if (!p || p.node) return p
+  // تحدّث من winget: ينفحص أول، عشان يدخل المقارنة بنسخته الصحيحة وما تفوز عليه نسخة قديمة.
+  const fresh = installed()
+  if (fresh && fresh !== p.file && !checked(fresh)) {
+    await trusted(VENDOR, fresh).catch(() => undefined)
+    p = findProgram()
+  }
+  if (p && fromWinget(p.file)) await trusted(VENDOR, p.file)
+  return p
+}
+
+/** يرد الآن؟ ما نبدّل ملفه وهو شغال. */
+export const claudeBusy = (): boolean => children.size > 0
+
+/** مجلد Claude Code حقك أنت، اللي تستخدمه إضافة VS Code. */
+const ownDir = (): string => process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude')
+/** فيه دخول محفوظ؟ نشوف وجود الملف بس، وما نفتحه. */
+export const claudeHere = (): boolean => existsSync(join(ownDir(), '.credentials.json'))
 
 const baseDir = (): string => join(app.getPath('userData'), 'claude-accounts')
 
@@ -119,30 +166,34 @@ function configDir(id: string): string {
 
 const children = new Set<ChildProcessWithoutNullStreams>()
 
-function start(id: string, args: string[]): ChildProcessWithoutNullStreams {
-  const program = findProgram()
-  if (!program) {
-    throw new UserError('ما لقيت Claude Code على جهازك. ثبّت إضافة Claude Code في VS Code، ثم جرّب مرة ثانية.')
-  }
+async function start(id: string, args: string[]): Promise<ChildProcessWithoutNullStreams> {
+  const app = await program()
+  if (!app) throw new NoProgram('ما لقيت Claude Code على جهازك. سجّل دخول الحساب من الإعدادات، وجسر يثبّته لك.')
+  const own = isOwn(id)
+  // دخولك في VS Code: نسأل ونرد بس. أي شيء يغيّر حسابك أو إعداداتك هناك ممنوع من هنا.
+  if (own && args[0] !== '-p' && args.join(' ') !== 'auth status') throw new UserError('هذا الحساب من VS Code، فإعداداته تتغير من هناك.')
   // مجلد عمل فاضي: الحساب يرد على المحادثة فقط، وما يشوف ملفاتك.
   const cwd = join(baseDir(), 'empty')
   mkdirSync(cwd, { recursive: true })
-  mkdirSync(configDir(id), { recursive: true })
+  if (!own) mkdirSync(configDir(id), { recursive: true })
 
   const env: NodeJS.ProcessEnv = {}
   for (const [k, v] of Object.entries(process.env)) {
     // أي مفتاح أو إعداد آخر في البيئة قد يحوّل الحساب عن اشتراكه.
     if (!/^(claude|anthropic|electron_)/i.test(k) && !/(_KEY|APIKEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)/i.test(k)) env[k] = v
   }
-  env['CLAUDE_CONFIG_DIR'] = configDir(id)
+  if (!own) env['CLAUDE_CONFIG_DIR'] = configDir(id)
+  else if (process.env['CLAUDE_CONFIG_DIR']) env['CLAUDE_CONFIG_DIR'] = process.env['CLAUDE_CONFIG_DIR']
   env['DISABLE_AUTOUPDATER'] = '1'
   // اخترت إصدارًا بعينه: إذا مو متاح لك يقول، وما يبدّله بغيره من وراك.
   env['CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK'] = '1'
   // صفحة عربية كاملة من ملف تعدي الحد التلقائي لنتيجة الأداة، فتنقص عليه.
   env['MAX_MCP_OUTPUT_TOKENS'] = '80000'
-  if (program.node) env['ELECTRON_RUN_AS_NODE'] = '1'
+  if (app.node) env['ELECTRON_RUN_AS_NODE'] = '1'
 
-  const child = spawn(program.file, [...program.lead, ...args], { cwd, env, windowsHide: true, stdio: 'pipe' })
+  // تعليماتك وخطافاتك وإضافاتك في VS Code ما تدخل محادثات جسر.
+  const alone = own && args[0] === '-p' ? ['--setting-sources', ''] : []
+  const child = spawn(app.file, [...app.lead, ...args, ...alone], { cwd, env, windowsHide: true, stdio: 'pipe' })
   children.add(child)
   child.on('close', () => children.delete(child))
   child.on('error', () => children.delete(child))
@@ -156,13 +207,13 @@ export const ownClaudeConfig = (): string => join(process.env['CLAUDE_CONFIG_DIR
 
 /** يشغّل Claude Code بإعداداتك أنت، لأمر قصير مثل «mcp add». بضغطة زر منك بس. */
 export async function runOwnClaude(args: string[], timeout = 30_000): Promise<{ code: number | null; out: string }> {
-  const program = findProgram()
-  if (!program) throw new UserError('ما لقيت Claude Code على جهازك. ثبّت إضافة Claude Code في VS Code، أو انسخ الأمر والصقه بنفسك.')
+  const app = await program()
+  if (!app) throw new UserError('ما لقيت Claude Code على جهازك. ثبّت إضافة Claude Code في VS Code، أو انسخ الأمر والصقه بنفسك.')
   const env: NodeJS.ProcessEnv = {}
   for (const [k, v] of Object.entries(process.env)) if (!/^electron_/i.test(k)) env[k] = v
   env['DISABLE_AUTOUPDATER'] = '1'
-  if (program.node) env['ELECTRON_RUN_AS_NODE'] = '1'
-  const child = spawn(program.file, [...program.lead, ...args], { cwd: homedir(), env, windowsHide: true, stdio: 'pipe' })
+  if (app.node) env['ELECTRON_RUN_AS_NODE'] = '1'
+  const child = spawn(app.file, [...app.lead, ...args], { cwd: homedir(), env, windowsHide: true, stdio: 'pipe' })
   children.add(child)
   return new Promise((resolve, reject) => {
     let out = ''
@@ -205,7 +256,7 @@ export async function runClaude(id: string, args: string[], input = '', timeout 
 }
 
 async function runShort(id: string, args: string[], input: string, timeout: number): Promise<string> {
-  const child = start(id, args)
+  const child = await start(id, args)
   return new Promise((resolve, reject) => {
     let out = ''
     const timer = setTimeout(() => child.kill(), timeout)
@@ -284,13 +335,20 @@ export async function planAccount(id: string): Promise<PlanAccount | null> {
 
 let login: ChildProcessWithoutNullStreams | null = null
 const cancelled = new WeakSet<object>()
+/** يزيد مع كل إلغاء، حتى لو جا الإلغاء قبل ما يشتغل البرنامج. */
+let cancels = 0
 
 /** يفتح صفحة الدخول الرسمية في المتصفح وينتظر حتى تنتهي. */
 export async function signIn(id: string, onUrl: (url: string) => void, onHint: (text: string) => void): Promise<void> {
   // تسجيل دخول سابق تُرك مفتوحًا: يُلغى ويبدأ الجديد.
   cancelSignIn()
+  const turn = cancels
   await restAll(id)
-  const child = start(id, ['auth', 'login', '--claudeai'])
+  const child = await start(id, ['auth', 'login', '--claudeai'])
+  if (turn !== cancels) {
+    child.kill()
+    throw new UserError('ألغيت تسجيل الدخول.')
+  }
   login = child
   let out = ''
   let told = false
@@ -328,14 +386,16 @@ export function submitLoginCode(code: string): void {
 }
 
 export function cancelSignIn(): void {
+  cancels++
   if (!login) return
   cancelled.add(login)
   login.kill()
   login = null
 }
 
-/** يسجّل الخروج عند Anthropic ثم يحذف مجلد الحساب. */
+/** يسجّل الخروج عند Anthropic ثم يحذف مجلد الحساب. دخولك في VS Code يبقى كما هو. */
 export async function forgetAccount(id: string): Promise<void> {
+  if (isOwn(id)) return restAll(id)
   if (existsSync(configDir(id))) await runClaude(id, ['auth', 'logout'], '', 20_000).catch(() => undefined)
   rmSync(configDir(id), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 }
@@ -500,7 +560,7 @@ async function open(o: PlanStreamOptions, key: string): Promise<Live> {
         : ['--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--permission-prompts', 'none', ...(own.length ? ['--allowedTools', own.join(',')] : [])]),
       ...(gate ? ['--mcp-config', gateFile] : [])
     ]
-    const child = start(o.apiKey, [
+    const child = await start(o.apiKey, [
       '-p',
       ...['--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'],
       ...['--model', o.model],

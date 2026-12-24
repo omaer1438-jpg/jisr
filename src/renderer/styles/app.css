@@ -3998,6 +3998,13 @@ textarea.field {
 
 /* إضافة حساب */
 
+.own-link {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-8);
+}
+
 .accounts-key {
   margin-inline-start: auto;
 }
@@ -4043,4 +4050,32 @@ textarea.field {
   display: inline-flex;
   align-items: center;
   gap: var(--s-4);
+}
+
+/* ───────── الواجهة الإنجليزية: من اليسار لليمين ───────── */
+
+/* الأسهم مرسومة للعربي. scale لحاله ما يلغي transform حق الفتح والقفل. */
+[dir='ltr'] :is(.lucide-chevron-left, .lucide-chevron-right, .lucide-panel-left) {
+  scale: -1 1;
+}
+
+[dir='ltr'] .toasts {
+  left: auto;
+  right: var(--s-24);
+}
+
+[dir='ltr'] .toggle[aria-checked='true'] .toggle-knob {
+  transform: translateX(18px);
+}
+
+[dir='ltr'] :is(.out-files bdi, .mono-list, .mono-inline, .mono-box) {
+  text-align: left;
+}
+
+[dir='ltr'] .anim-slide {
+  --slide-from: 24px;
+}
+
+[dir='ltr'] .thread-btn[aria-current='page'] {
+  box-shadow: inset 2px 0 0 var(--primary);
 }

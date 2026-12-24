@@ -128,7 +128,7 @@ button:active {
 @keyframes slide-in {
   from {
     opacity: 0;
-    transform: translateX(-24px);
+    transform: translateX(var(--slide-from, -24px));
   }
 }
 

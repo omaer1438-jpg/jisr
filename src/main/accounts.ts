@@ -15,6 +15,7 @@ import {
   insertProfile,
   listProfiles,
   saveRoute,
+  setOwn,
   setSetting,
   setTools,
   updateProfileRow
@@ -113,6 +114,7 @@ export function updateProfile(id: string, patch: ProfilePatch): Profile {
   }
   if (patch.tools !== undefined) {
     if (p.kind !== 'plan') throw new UserError('الإضافات لحسابات الاشتراك فقط.')
+    if (p.own && patch.tools === true) throw new UserError('هذا الحساب مربوط بدخول VS Code، وإضافاته تبقى هناك.')
     setTools(id, patch.tools === true)
   }
   updateProfileRow(id, out)
@@ -201,6 +203,7 @@ export async function removeProfile(id: string): Promise<void> {
     forgetAllowed(id)
     forgetCodexApps(id)
     await (isAcp(p.provider) ? forgetAcp(p.provider, id) : p.provider === 'openai' ? forgetCodex(id) : forgetAccount(id))
+    setOwn(id, false)
   } else removeKey(id)
   syncGoogleChat()
 }

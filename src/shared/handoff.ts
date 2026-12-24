@@ -5,18 +5,21 @@ import type { Profile, Provider } from './types'
 // «إذا وقف اليوسج عندك رح للثاني»: تقولها في أي رسالة، وجسر يحفظ البديل لهذه المحادثة.
 // لازم الثلاثة مع بعض: شرط عن الحد أو الحساب، ثم فعل نقل بدون نفي، ثم حساب مذكور بعده. غير كذا كلام عادي.
 
-const WHEN = /(?<!\p{L})(?:و|ف)?(?:إذا|اذا|لو|لما|في\s*حالة?)\s+[^\n.!؟?]{0,40}?(?<!\p{L})(?:وقف|يوقف|توقف|يتوقف|خلص|يخلص|خلّص|انتهى|انتهت|ينتهي)(?!\p{L})[^\n.!؟?]*/gu
+const WHEN = /(?<!\p{L})(?:و|ف)?(?:إذا|اذا|لو|لما|في\s*حالة?)\s+[^\n.!؟?]{0,40}?(?<!\p{L})(?:وقف|يوقف|توقف|يتوقف|خلص|يخلص|خلّص|انتهى|انتهت|ينتهي)(?!\p{L})[^\n.!؟?]*|\b(?:if|when|once)\b[^\n.!?]{0,40}?\b(?:stops?|ends?|runs? out|finish(?:es)?|is (?:over|reached|used up)|hits?|reach(?:es)?)\b[^\n!?]*/giu
 const LIMIT = /(?<!\p{L})(?:ال)?(?:حد|يوسج|يوسيج|يوزج|استخدام|حساب|رصيد)(?:ك|ه|كم)?(?!\p{L})|usage|limit/iu
-const GO = /(?<!\p{L})(?:و|ف)?(?:رح|رحل|روح|[يت]روح|[اأ]?نقل|انتقل|[ين]نقل|[ين]نتقل|[يت]?حو?ّ?ل|[أايت]?كم?ّ?ل|[يت]?بدّ?ل|[يت]?سلّ?م|خلّ?)(?:ه|ها|ني|وا)?(?!\p{L})/gu
-const NO = /(?<!\p{L})(?:و|ف)?(?:لا|ما|مو|بدون|بلا|ليس)\s*$/u
+/** بالإنجليزي لازم يكون الحد حدّك أنت: «when the API hits its rate limit, switch to GPT» كلام عن برنامجك، مو عن حسابك. */
+const YOURS = /\b(?:your|my)\s+(?:[\w-]+\s+)?(?:usage|limit|quota|account|subscription)\b|\byou(?:['’]ve|\s+have)?\s+(?:hit|reach(?:ed)?|run|ran)\b|\bthis\s+(?:account|subscription)\b|^(?:if|when|once)\s+(?:the\s+)?(?:usage|limit)\b/iu
+const GO = /(?<!\p{L})(?:و|ف)?(?:رح|رحل|روح|[يت]روح|[اأ]?نقل|انتقل|[ين]نقل|[ين]نتقل|[يت]?حو?ّ?ل|[أايت]?كم?ّ?ل|[يت]?بدّ?ل|[يت]?سلّ?م|خلّ?)(?:ه|ها|ني|وا)?(?!\p{L})|\b(?:go|switch|move|continue|hand(?: it)?(?: over)?)\b(?= (?:to|on|with|over)\b)/giu
+const NO = /(?<!\p{L})(?:و|ف)?(?:لا|ما|مو|بدون|بلا|ليس)\s*$|\b(?:don't|don’t|do not|never|not)\s+$/iu
 const NAMES: [string, Provider][] = [
   ['كلاودي?|كلود|claude', 'anthropic'],
   ['شات(?:\\s*جي\\s*بي\\s*تي)?|جي\\s*بي\\s*تي|chat\\s*gpt|gpt', 'openai'],
   ['جيمن[اي]+|gemini', 'google'],
   ['ميوس|ميوز|muse', 'meta']
 ]
-const TO = '(?:(?:على|إلى|الى|مع|عند)\\s+|لل|لال|ل\\s*)'
-const END = '(?![\\p{L}\\p{N}])'
+const TO = '(?:(?:على|إلى|الى|مع|عند|to|on|with)\\s+|لل|لال|ل\\s*)'
+// «GPT-4o-mini» اسم نموذج، مو حساب.
+const END = '(?![\\p{L}\\p{N}]|-[\\p{L}\\p{N}])'
 
 const plain = (s: string): string =>
   s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[أإآ]/g, 'ا').trim().toLowerCase()
@@ -66,7 +69,7 @@ function targetIn(text: string, from: Profile | undefined, all: Profile[]): Hit 
 export function handoffIn(text: string, from: Profile | undefined, all: Profile[]): Handoff | null {
   for (const m of text.matchAll(WHEN)) {
     const clause = m[0]
-    if (!LIMIT.test(clause)) continue
+    if (!LIMIT.test(clause) || (/^[a-z]/i.test(clause) && !YOURS.test(clause))) continue
     for (const go of clause.matchAll(GO)) {
       if (NO.test(clause.slice(0, go.index))) break
       const start = go.index + go[0].length

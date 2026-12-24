@@ -27,7 +27,7 @@ export type { Profile, Group, Message, Mode, Run, ThreadSummary } from '../share
 export const api = window.jisr
 
 export type View = 'main' | 'settings'
-export type SettingsTab = 'accounts' | 'prompts' | 'schedule' | 'plugins' | 'update'
+export type SettingsTab = 'accounts' | 'prompts' | 'schedule' | 'plugins' | 'language' | 'update'
 
 export type Dialog =
   | null
@@ -191,6 +191,24 @@ function saveUi(s: Pick<State, 'expanded' | 'activeThreadId' | 'mode' | 'agentsO
   }
 }
 
+/** تغيير اللغة يقفل جسر ويفتحه: اللي كتبته وما أرسلته يرجع مكانه. */
+const DRAFTS_KEY = 'jisr.drafts'
+
+export function keepDrafts(drafts: Record<string, string> | null): void {
+  if (drafts) localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts))
+  else localStorage.removeItem(DRAFTS_KEY)
+}
+
+function savedDrafts(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(DRAFTS_KEY) ?? '{}') as Record<string, string>
+  } catch {
+    return {}
+  } finally {
+    keepDrafts(null)
+  }
+}
+
 function upsert(list: Message[], m: Message): Message[] {
   const i = list.findIndex((x) => x.id === m.id)
   if (i >= 0) {
@@ -238,7 +256,7 @@ export const useStore = create<State>((set, get) => ({
   dialog: null,
   toasts: [],
   approvals: [],
-  drafts: {},
+  drafts: savedDrafts(),
   notes: {},
   attachments: {},
   attaching: 0,
@@ -293,6 +311,13 @@ export const useStore = create<State>((set, get) => ({
       } catch {
         target = null
       }
+    }
+    // المحادثة الفاضية تنحذف عند التشغيل، واللي كتبته فيها يرجع في محادثة جديدة.
+    for (const [id, text] of Object.entries(get().drafts)) {
+      if (!id || !text.trim() || (await api.threads.get(id).catch(() => null))) continue
+      const t = await api.threads.create(INBOX)
+      set((s) => ({ drafts: { ...s.drafts, [t.id]: text, [id]: '' } }))
+      if (id === ui.activeThreadId) target = t
     }
     if (!target) {
       for (const g of boot.groups) {

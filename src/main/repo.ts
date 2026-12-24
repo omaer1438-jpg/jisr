@@ -17,6 +17,7 @@ import type {
   ThreadSummary
 } from '../shared/types'
 import { without } from '../shared/team'
+import { swapWords, type Language } from '../shared/translate'
 import { INBOX } from '../shared/types'
 import { all, get, now, run, transaction, uuid } from './db'
 import { hasKey } from './vault'
@@ -54,6 +55,20 @@ export function getSettings(): Settings {
     }
   }
   return out
+}
+
+/** اللي سمّاه جسر نفسه (مجموعات وعناوين وأدوار الفريق) يمشي مع اللغة. اللي سمّيته أنت يبقى. */
+export function swapDefaults(to: Language): void {
+  transaction(() => {
+    for (const g of all<{ id: string; name: string }>('SELECT id, name FROM groups')) {
+      const name = swapWords(g.name, to)
+      const ours = g.id === INBOX || [name, g.name].includes('عام')
+      if (ours && name !== g.name) run('UPDATE groups SET name = :name WHERE id = :id', { id: g.id, name })
+    }
+    run('UPDATE threads SET title = :now WHERE title = :before', { before: NEW_TITLE, now: swapWords(NEW_TITLE, to) })
+    const { team } = getSettings()
+    if (team.length) setSetting('team', team.map((m) => ({ ...m, role: swapWords(m.role, to), job: swapWords(m.job, to) })))
+  })
 }
 
 export function setSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {
@@ -150,6 +165,7 @@ function toProfile(r: ProfileRow, index: number): Profile {
     plan: r.plan,
     usage,
     tools: r.tools === 1,
+    own: kind === 'plan' && isOwn(r.id),
     model: r.default_model,
     effort: r.effort,
     models,
@@ -160,6 +176,11 @@ function toProfile(r: ProfileRow, index: number): Profile {
     hasKey: kind === 'plan' ? r.signed_in === 1 : hasKey(r.id)
   }
 }
+
+/** يستخدم دخولك الموجود في VS Code: مجلد البرنامج الأصلي نفسه، وجسر ما يغيّر فيه إعدادًا ولا يسجّل خروجه. */
+export const isOwn = (id: string): boolean => getMeta(`own:${id}`) === '1'
+export const lostProgram = (id: string): boolean => getMeta(`noProgram:${id}`) === '1'
+export const setOwn = (id: string, on: boolean): void => setMeta(`own:${id}`, on ? '1' : '')
 
 export function listProfiles(): Profile[] {
   return all<ProfileRow>('SELECT * FROM profiles ORDER BY position, created_at').map(toProfile)
@@ -216,7 +237,9 @@ export function setTools(id: string, on: boolean): void {
   run('UPDATE profiles SET tools = :on WHERE id = :id', { id, on: on ? 1 : 0 })
 }
 
-export function setSignedOut(id: string): void {
+/** noProgram: برنامجه الرسمي مو على الجهاز، والدخول نفسه ممكن يكون باقي. */
+export function setSignedOut(id: string, noProgram = false): void {
+  setMeta(`noProgram:${id}`, noProgram ? '1' : '')
   run('UPDATE profiles SET signed_in = 0 WHERE id = :id', { id })
 }
 

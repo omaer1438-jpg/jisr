@@ -4,6 +4,7 @@ import { FileArchive, FileText, FileUp, MessagesSquare, Paperclip, Plus, X } fro
 import type { Attachment } from '../../shared/attachments'
 import { attachFiles, attachText, attachThread, detach, DRAG } from '../attach'
 import { num } from '../format'
+import { rtl } from '../lang'
 import { useStore } from '../store'
 import { Menu, type MenuState } from './Sidebar'
 
@@ -33,7 +34,7 @@ export function AttachButton() {
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect()
           setMenu({
-            x: r.right - 220,
+            x: rtl ? r.right - 220 : r.left,
             y: r.top - 124,
             title: 'أرفق مع رسالتك',
             items: [

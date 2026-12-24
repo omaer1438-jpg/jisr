@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { ChevronLeft, ChevronRight, Code2, Copy, Crosshair, Download, Eye, LayoutDashboard, Maximize2, Minimize2, RotateCw, X } from 'lucide-react'
 import { designsIn, type Design } from '../artifacts'
 import { num, providerName } from '../format'
+import { rtl } from '../lang'
 import { api, errorText, useStore } from '../store'
 
 // الشاشة الجانبية للتصاميم، مثل Claude: معاينة حية تتفاعل معها، نسخ كل تعديل، والكود، و«أشّر على جزء».
@@ -22,7 +23,7 @@ export function useSideWidth(): { width: number; dragging: boolean; grip: (e: Re
   const grip = (e: ReactPointerEvent<HTMLDivElement>): void => {
     e.preventDefault()
     e.stopPropagation()
-    // الشاشة على اليسار في الواجهة العربية: سحب الحد لليمين يكبرها.
+    // الشاشة على اليسار في الواجهة العربية: سحب الحد لليمين يكبرها. وفي الإنجليزي بالعكس.
     // من العرض الظاهر فعلًا: النافذة الصغيرة تقصّه عن المحفوظ.
     const startX = e.clientX
     const startW = Math.round(e.currentTarget.parentElement?.getBoundingClientRect().width ?? width)
@@ -30,7 +31,7 @@ export function useSideWidth(): { width: number; dragging: boolean; grip: (e: Re
     // وقت السحب التصميم ما يستلم الماوس، وإلا يبلع الحركة.
     setDragging(true)
     const move = (ev: PointerEvent): void => {
-      last = Math.max(MIN, Math.min(window.innerWidth - 420, startW + (ev.clientX - startX)))
+      last = Math.max(MIN, Math.min(window.innerWidth - 420, startW + (rtl ? ev.clientX - startX : startX - ev.clientX)))
       setWidth(last)
     }
     const up = (): void => {

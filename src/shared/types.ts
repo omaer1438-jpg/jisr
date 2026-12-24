@@ -1,5 +1,6 @@
 // أنواع مشتركة بين العملية الرئيسية والواجهة. لا شيء هنا يحمل مفتاح API.
 
+import type { Language } from './translate'
 import type { VoiceReply, VoiceRequest } from './voice'
 
 export type Provider = 'anthropic' | 'openai' | 'google' | 'meta'
@@ -73,6 +74,13 @@ export interface PlanUsage {
   at: number
 }
 
+export interface PlanReady {
+  /** البرنامج الرسمي على الجهاز. بدونه: install يثبّته أول. */
+  program: boolean
+  /** فيه دخول محفوظ من VS Code وما انربط هنا. */
+  own: boolean
+}
+
 export interface Profile {
   id: string
   name: string
@@ -85,6 +93,8 @@ export interface Profile {
   usage: PlanUsage | null
   /** يستخدم الإضافات والموصلات والبحث في الويب (اشتراكات Claude). */
   tools: boolean
+  /** مربوط بدخولك الموجود في VS Code، مو بدخول ثاني. */
+  own: boolean
   model: string
   /** مستوى الجهد الذي اخترته. فارغ: تلقائي. */
   effort: string | null
@@ -446,6 +456,9 @@ export interface DuoStartInput {
 
 /** كل ما تكشفه preload للواجهة تحت window.jisr. */
 export interface JisrApi {
+  language: Language
+  /** يحفظ اللغة ويعيد تشغيل جسر. */
+  setLanguage(to: Language): Promise<void>
   platform: string
   bootstrap(): Promise<Bootstrap>
   profiles: {
@@ -459,10 +472,9 @@ export interface JisrApi {
     removeModel(id: string, model: string): Promise<void>
   }
   plans: {
-    /** يفتح صفحة الدخول الرسمية في المتصفح، ويرجع بعد ما تنتهي. id: دخول حساب موجود من جديد. */
-    signIn(input: { provider?: Provider; name?: string; id?: string; install?: boolean }): Promise<Profile>
-    /** البرنامج الرسمي لـ Gemini أو Muse على الجهاز؟ بدونه: install يثبّته أول. */
-    ready(provider: Provider): Promise<boolean>
+    /** يفتح صفحة الدخول الرسمية في المتصفح، ويرجع بعد ما تنتهي. id: دخول حساب موجود من جديد. own: يستخدم دخولك في VS Code بدون صفحة. */
+    signIn(input: { provider?: Provider; name?: string; id?: string; install?: boolean; own?: boolean }): Promise<Profile>
+    ready(provider: Provider): Promise<PlanReady>
     submitCode(code: string): Promise<void>
     cancel(): Promise<void>
     refreshUsage(id: string): Promise<void>

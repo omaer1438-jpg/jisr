@@ -5,10 +5,10 @@ import type { Bootstrap, Command, DuoStartInput, NewJobInput, ProfilePatch, Rout
 import { answerApproval, listApprovals } from './approvals'
 import { keepZip } from './archives'
 import { addModel, addProfile, patchSettings, removeModel, refreshModels, removeProfile, setRoute, updateProfile } from './accounts'
-import { cancelResume, edit, isBusy, retry, send, startWaiting, stopThread } from './chat'
+import { anyBusy, cancelResume, edit, isBusy, retry, send, startWaiting, stopThread } from './chat'
 import { dropWaiting, waitingIn } from './queue'
 import { submitLoginCode } from './claudeCode'
-import { hasProgram, isAcp, submitAcpCode } from './acp'
+import { isAcp, submitAcpCode } from './acp'
 import { codexTools, setCodexApp } from './codexApps'
 import { estimate, startDuo, stopDuo } from './duo'
 import { UserError } from './errors'
@@ -33,9 +33,10 @@ import {
 } from './library'
 import { extras, registerExtras } from './extras'
 import { newFolder, setLevel, setNext, setWorkOff, useFolder, usualLevel, workOf } from './work'
-import { ALLOWED_HOSTS, GOOGLE_HOST, googleOpen, META_HOST, metaOpen } from './net'
+import { language, saveLanguage } from './lang'
+import { ALLOWED_HOSTS, fastJobs, GOOGLE_HOST, googleOpen, META_HOST, metaOpen } from './net'
 import { officeText } from './office'
-import { refreshPlanUsage, signInPlan, cancelPlanSignIn } from './plans'
+import { refreshPlanUsage, planReady, signInPlan, cancelPlanSignIn, linking } from './plans'
 import { outputs, saveOutput, saveProject } from './outputs'
 import { cancelVoiceDownload, downloadVoice, sayVoice, setupVoice, voiceStatus } from './voice'
 import { stopEngine } from './voiceHost'
@@ -56,7 +57,8 @@ import {
   listRuns,
   listThreads,
   removeCommand,
-  setCommand
+  setCommand,
+  swapDefaults
 } from './repo'
 
 type Result = { ok: true; data: unknown } | { ok: false; error: string }
@@ -145,10 +147,11 @@ export function registerIpc(rendererPrefix: string): void {
       provider: provider === 'openai' || isAcp(provider) ? provider : 'anthropic',
       name: str(i['name']),
       id: str(i['id']) || undefined,
-      install: i['install'] === true
+      install: i['install'] === true,
+      own: i['own'] === true
     })
   })
-  handle('plans:ready', (provider: never) => !isAcp(str(provider)) || hasProgram(provider))
+  handle('plans:ready', (provider: never) => planReady(isAcp(str(provider)) || str(provider) === 'openai' ? provider : 'anthropic'))
   handle('plans:submitCode', (code: never) => {
     const c = str(code).trim()
     if (!c || c.length > 2_000 || /\s/.test(c)) throw new UserError('الصق الرمز كما هو من صفحة الدخول.')
@@ -351,6 +354,17 @@ export function registerIpc(rendererPrefix: string): void {
   })
 
   handle('version', () => app.getVersion())
+  handle('language:set', (to: never) => {
+    if (to !== 'ar' && to !== 'en') throw new UserError('طلب غير معروف.')
+    if (to === language) return
+    if (anyBusy()) throw new UserError('فيه رد شغال. انتظره أو أوقفه، ثم غيّر اللغة.')
+    if (linking()) throw new UserError('فيه حساب ينربط الآن. كمّله أو ألغه، ثم غيّر اللغة.')
+    swapDefaults(to)
+    saveLanguage(to)
+    // الاختبارات تقفل وتفتح بنفسها.
+    if (app.isPackaged || !fastJobs) app.relaunch()
+    setTimeout(() => app.quit(), 100)
+  })
 
   handle('openExternal', async (url: never) => {
     let u: URL

@@ -383,14 +383,16 @@ test('يبقى بعد إعادة التشغيل، والبرنامج ينقفل 
   await page.getByRole('button', { name: LINK }).waitFor()
 })
 
-test('بدون Codex على الجهاز: رسالة تقول وش تثبّت', async () => {
-  const k = await startJisr({ ...options, codex: join(fake, 'missing.mjs') })
+test('بدون Codex على الجهاز: يقول وش بيثبّت، ثم يثبّته ويكمل الدخول', async () => {
+  const k = await startJisr({ ...options, codex: join(fake, 'missing.mjs'), env: { ...options.env, JISR_TEST_INSTALL: codex } })
   try {
     await k.page.getByRole('button', { name: 'اربط حساباتك' }).click()
     await k.page.getByRole('button', { name: LINK }).click()
     await k.page.locator('.plan-form input').fill('حقي')
-    await k.page.getByRole('button', { name: 'سجّل الدخول', exact: true }).click()
-    await k.page.waitForFunction(() => /ما لقيت Codex على جهازك/.test(document.querySelector('.toast-error')?.textContent ?? ''))
+    await k.page.getByText(/ينزّل ويثبّت البرنامج الرسمي Codex من OpenAI/).waitFor()
+    browser({ email: 'new@example.com', plan: 'plus' })
+    await k.page.getByRole('button', { name: 'ثبّت البرنامج وسجّل الدخول' }).click()
+    await until(k.page, async () => (await window.jisr.profiles.list())[0]?.email === 'new@example.com')
     assert.deepEqual(mainErrors(k.mainLog), [])
   } finally {
     await k.close()

@@ -1,13 +1,14 @@
 import { app, shell } from 'electron'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { ModelInfo, PlanLimit, PlanUsage } from '../shared/types'
-import { SessionLost, SignedOut, type PlanAccount, type PlanStreamOptions } from './claudeCode'
+import { NoProgram, SessionLost, SignedOut, type PlanAccount, type PlanStreamOptions } from './claudeCode'
 import { ProviderStop, UserError } from './errors'
-import { getProfile } from './repo'
+import { fromWinget, runInstaller, trusted, wingetFile, type Vendor } from './official'
+import { getProfile, isOwn } from './repo'
 import { AbortedError } from './providers/errors'
 import { blockWriter, type ToolAnswer } from './tools'
 import { dataUrl, pieces } from './vision'
@@ -15,6 +16,7 @@ import type { StreamResult } from './providers/types'
 
 // اشتراك ChatGPT: جسر يشغّل برنامج Codex الأصلي كما نشرته OpenAI بدون تعديل (codex app-server)،
 // وهو الذي يسجّل الدخول ويتصل ويحسب الاستخدام من اشتراكك. مجلده مستقل عن ‎~/.codex حقك (CODEX_HOME).
+// أو دخولك الموجود في VS Code (isOwn): نفس ‎~/.codex، وإعدادات جسر تنمرر مع التشغيل وما تنكتب فيه.
 // جسر لا يقرأ بيانات الدخول ولا ينسخها. Codex يحفظها مشفّرة.
 
 const ID = /^[0-9a-f-]{36}$/
@@ -48,6 +50,19 @@ enabled = false
 enabled = false
 `
 
+/** نفس القفل فوق كخيارات تشغيل: لـ ‎~/.codex حقك، اللي ما نكتب فيه. مكان حفظ الدخول يبقى على اختيارك. */
+function overrides(): string[] {
+  let section = ''
+  const out = ['model_provider="openai"']
+  for (const l of config(false).split('\n')) {
+    const head = /^\[(\w+)\]$/.exec(l)
+    const row = /^(\w+) = (.+)$/.exec(l)
+    if (head) section = `${head[1]}.`
+    else if (row && row[1] !== 'cli_auth_credentials_store') out.push(`${section}${row[1]}=${row[2]}`)
+  }
+  return out.flatMap((x) => ['-c', x])
+}
+
 export type Json = Record<string, unknown>
 export const obj = (v: unknown): Json => (v && typeof v === 'object' ? (v as Json) : {})
 export const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
@@ -75,10 +90,40 @@ function findProgram(): { file: string; lead: string[]; node: boolean } | null {
     }
   }
   found.sort((a, b) => b.at - a.at)
-  const path = (process.env['PATH'] ?? '').split(delimiter).filter(Boolean)
-  const file = found[0]?.file ?? path.map((d) => join(d, exe)).find((f) => existsSync(f))
+  const path = [STANDALONE, ...(process.env['PATH'] ?? '').split(delimiter)].filter(Boolean)
+  const file = found[0]?.file ?? installed() ?? path.map((d) => join(d, exe)).find((f) => existsSync(f))
   return file ? { file, lead: [], node: false } : null
 }
+
+export const hasCodex = (): boolean => findProgram() !== null
+
+const VENDOR: Vendor = { program: 'Codex', company: 'OpenAI', signer: /\bO="?OpenAI/, size: 'حوالي ٢٠٠ م.ب' }
+const PACKAGE = 'OpenAI.Codex'
+/** الحزمة معها أدوات جانبية (codex-command-runner وغيرها)، والبرنامج نفسه مسمّى باسم المعالج. */
+const installed = (): string | undefined => wingetFile(PACKAGE, /^codex(-(x86_64|aarch64)-pc-windows-msvc)?\.exe$/i)
+/** مكان مثبّت OpenAI إذا ثبّتته بنفسك. */
+const STANDALONE = join(process.env['LOCALAPPDATA'] ?? join(homedir(), 'AppData', 'Local'), 'Programs', 'OpenAI', 'Codex', 'bin')
+
+/** يثبّت حزمة OpenAI الرسمية من winget، أو يحدّثها إذا كانت مثبّتة. */
+export async function installCodex(say: (text: string) => void, track?: (c: ChildProcessWithoutNullStreams) => void): Promise<boolean> {
+  const test = testProgram()
+  if (test !== undefined) {
+    say('ينزّل Codex من OpenAI…')
+    copyFileSync(process.env['JISR_TEST_INSTALL'] ?? '', test)
+    return true
+  }
+  const ok = await runInstaller(VENDOR, { winget: PACKAGE, done: () => !!installed() }, say, track)
+  await trusted(VENDOR, installed()!)
+  return ok
+}
+
+/** شغال الآن؟ ما نبدّل ملفه تحته. */
+export const codexBusy = (): boolean => children.size > 0
+
+/** مجلد Codex حقك أنت، اللي تستخدمه إضافة ChatGPT في VS Code. */
+const ownDir = (): string => process.env['CODEX_HOME'] || join(homedir(), '.codex')
+/** استخدمت Codex على هذا الجهاز؟ دخوله ممكن يكون في سلسلة مفاتيح Windows، فنشوف وجود المجلد بس. */
+export const codexHere = (): boolean => existsSync(ownDir())
 
 const baseDir = (): string => join(app.getPath('userData'), 'codex-accounts')
 
@@ -114,13 +159,17 @@ const children = new Set<ChildProcessWithoutNullStreams>()
 
 async function open(id: string, apps: boolean): Promise<Server> {
   const program = findProgram()
-  if (!program) throw new UserError('ما لقيت Codex على جهازك. ثبّت إضافة ChatGPT في VS Code، ثم جرّب مرة ثانية.')
-  const home = homeDir(id)
+  if (!program) throw new NoProgram('ما لقيت Codex على جهازك. سجّل دخول الحساب من الإعدادات، وجسر يثبّته لك.')
+  if (fromWinget(program.file)) await trusted(VENDOR, program.file)
+  const own = isOwn(id)
+  const home = own ? ownDir() : homeDir(id)
   // مجلد عمل فاضي: الحساب يرد على المحادثة فقط، وما يشوف ملفاتك.
   const cwd = join(baseDir(), 'empty')
   mkdirSync(cwd, { recursive: true })
-  mkdirSync(home, { recursive: true })
-  writeFileSync(join(home, 'config.toml'), config(apps), 'utf8')
+  if (!own) {
+    mkdirSync(home, { recursive: true })
+    writeFileSync(join(home, 'config.toml'), config(apps), 'utf8')
+  }
 
   const env: NodeJS.ProcessEnv = {}
   for (const [k, v] of Object.entries(process.env)) {
@@ -130,7 +179,7 @@ async function open(id: string, apps: boolean): Promise<Server> {
   env['CODEX_HOME'] = home
   if (program.node) env['ELECTRON_RUN_AS_NODE'] = '1'
 
-  const child = spawn(program.file, [...program.lead, 'app-server'], { cwd, env, windowsHide: true, stdio: 'pipe' })
+  const child = spawn(program.file, [...program.lead, 'app-server', ...(own ? overrides() : [])], { cwd, env, windowsHide: true, stdio: 'pipe' })
   children.add(child)
   child.stdin.on('error', () => undefined)
   child.stderr.resume()
@@ -342,8 +391,13 @@ export function cancelCodexSignIn(): void {
   cancelLogin = null
 }
 
-/** يسجّل الخروج عند OpenAI ثم يحذف مجلد الحساب. */
+/** يسجّل الخروج عند OpenAI ثم يحذف مجلد الحساب. دخولك في VS Code يبقى كما هو. */
 export async function forgetCodex(id: string): Promise<void> {
+  if (isOwn(id)) {
+    const s = await servers.get(id)?.catch(() => null)
+    s?.stop()
+    return s?.closed
+  }
   if (existsSync(homeDir(id))) {
     await use(id, async (s) => {
       await s.rpc('account/logout').catch(() => undefined)

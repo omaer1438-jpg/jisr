@@ -4,6 +4,7 @@ import { api, errorText, useStore } from '../store'
 import { effortOf } from '../../shared/rules'
 import type { ModelInfo, Profile, ProfilePatch } from '../../shared/types'
 import { effortName, profileLabel } from '../format'
+import { rtl } from '../lang'
 
 // النموذج ومستوى الجهد من مربع الكتابة نفسه، بدون الإعدادات. التغيير يبدأ من الرسالة الجاية.
 
@@ -135,7 +136,7 @@ export function ModelPicker({ p }: { p: Profile }) {
               void addVersion()
             }}
           >
-            <input className="field field-sm" dir={version ? 'auto' : 'rtl'} value={version} maxLength={80} placeholder={`إصدار ثاني، ${versionHint(p)}`} aria-label="رقم إصدار ثاني" onChange={(e) => setVersion(e.target.value)} />
+            <input className="field field-sm" dir={version || !rtl ? 'auto' : 'rtl'} value={version} maxLength={80} placeholder={`إصدار ثاني، ${versionHint(p)}`} aria-label="رقم إصدار ثاني" onChange={(e) => setVersion(e.target.value)} />
             <button className="icon-btn" aria-label="أضف الإصدار" title="أضفه واختره" disabled={!version.trim() || adding}>
               <Plus size={16} strokeWidth={1.75} aria-hidden />
             </button>
